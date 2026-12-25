@@ -1011,6 +1011,7 @@ int fsntfs_test_build_synthetic_ntfs_volume(
      uint8_t *volume_data,
      size_t volume_data_size )
 {
+	uint8_t attribute_list_buf[ 64 ];
 	uint8_t file_name_buf[ 128 ];
 	uint8_t index_root_buf[ 512 ];
 	uint8_t reparse_buf[ 128 ];
@@ -1026,10 +1027,11 @@ int fsntfs_test_build_synthetic_ntfs_volume(
 	uint8_t vol_info_value[ 12 ] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x01, 0x01, 0x00 };
 	uint8_t vol_name_value[ 14 ];
 
-	uint8_t *entry_data    = NULL;
-	size_t attr_offset     = 0;
-	size_t fn_size         = 0;
-	size_t root_val_offset = 0;
+	uint8_t *entry_data     = NULL;
+	size_t attr_offset      = 0;
+	size_t data_attr_offset = 0;
+	size_t fn_size          = 0;
+	size_t root_val_offset  = 0;
 
 	if( ( volume_data == NULL )
 	 || ( volume_data_size < 32768 ) )
@@ -1148,6 +1150,74 @@ int fsntfs_test_build_synthetic_ntfs_volume(
 	 0x0001,
 	 attr_offset );
 
+	/* MFT Entry 2: file with an $ATTRIBUTE_LIST and $DATA of 2 clusters: VCN 0 (cluster 7) in this entry
+	 * and VCN 1 (cluster 5) in MFT entry 4
+	 */
+	if( memory_set(
+	     attribute_list_buf,
+	     0,
+	     64 ) == NULL )
+	{
+		return( -1 );
+	}
+	byte_stream_copy_from_uint32_little_endian(
+	 &( attribute_list_buf[ 0 ] ),
+	 0x80 );
+	byte_stream_copy_from_uint16_little_endian(
+	 &( attribute_list_buf[ 4 ] ),
+	 32 );
+	attribute_list_buf[ 7 ] = 26;
+	byte_stream_copy_from_uint64_little_endian(
+	 &( attribute_list_buf[ 16 ] ),
+	 ( (uint64_t) 1 << 48 ) | 2 );
+
+	byte_stream_copy_from_uint32_little_endian(
+	 &( attribute_list_buf[ 32 ] ),
+	 0x80 );
+	byte_stream_copy_from_uint16_little_endian(
+	 &( attribute_list_buf[ 36 ] ),
+	 32 );
+	attribute_list_buf[ 39 ] = 26;
+	byte_stream_copy_from_uint64_little_endian(
+	 &( attribute_list_buf[ 40 ] ),
+	 (uint64_t) 1 );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( attribute_list_buf[ 48 ] ),
+	 ( (uint64_t) 1 << 48 ) | 4 );
+
+	entry_data  = &( volume_data[ 4096 + ( 2 * 1024 ) ] );
+	attr_offset = 56;
+	attr_offset += fsntfs_test_write_resident_attribute(
+	                &( entry_data[ attr_offset ] ),
+	                0x20,
+	                0,
+	                NULL,
+	                0,
+	                attribute_list_buf,
+	                64 );
+
+	/* The allocated data size covers both $DATA attributes
+	 */
+	data_attr_offset = attr_offset;
+
+	attr_offset += fsntfs_test_write_non_resident_attribute(
+	                &( entry_data[ attr_offset ] ),
+	                0x80,
+	                0,
+	                NULL,
+	                0,
+	                1,
+	                7,
+	                8192 );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( entry_data[ data_attr_offset + 40 ] ),
+	 (uint64_t) 8192 );
+	fsntfs_test_finalize_mft_entry(
+	 entry_data,
+	 2,
+	 0x0001,
+	 attr_offset );
+
 	/* MFT Entry 3: $Volume
 	 */
 	entry_data  = &( volume_data[ 4096 + ( 3 * 1024 ) ] );
@@ -1198,6 +1268,34 @@ int fsntfs_test_build_synthetic_ntfs_volume(
 	fsntfs_test_finalize_mft_entry(
 	 entry_data,
 	 3,
+	 0x0001,
+	 attr_offset );
+
+	/* MFT Entry 4: attribute list data of MFT entry 2, contains $DATA VCN 1
+	 */
+	entry_data  = &( volume_data[ 4096 + ( 4 * 1024 ) ] );
+	attr_offset = 56;
+	attr_offset += fsntfs_test_write_non_resident_attribute(
+	                &( entry_data[ attr_offset ] ),
+	                0x80,
+	                0,
+	                NULL,
+	                0,
+	                1,
+	                5,
+	                0 );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( entry_data[ 32 ] ),
+	 ( (uint64_t) 1 << 48 ) | 2 );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( entry_data[ 56 + 16 ] ),
+	 (uint64_t) 1 );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( entry_data[ 56 + 24 ] ),
+	 (uint64_t) 1 );
+	fsntfs_test_finalize_mft_entry(
+	 entry_data,
+	 4,
 	 0x0001,
 	 attr_offset );
 
@@ -1499,6 +1597,10 @@ int fsntfs_test_build_synthetic_ntfs_volume(
 	 &( volume_data[ 20480 ] ),
 	 64 );
 	volume_data[ 20484 ] = 0x02;
+
+	/* Cluster 7 (offset 28672): first cluster of the file with an $ATTRIBUTE_LIST
+	 */
+	volume_data[ 28672 ] = 0x7f;
 
 	/* MFT Entry 9: $Secure with $SII $INDEX_ROOT (id 256 -> offset 0, size 120) and $SDS $DATA at cluster 4
 	 */

@@ -3393,6 +3393,7 @@ int fsntfs_test_volume_synthetic_file_entries(
 	int attribute_index                     = 0;
 	int number_of_ads                       = 0;
 	int number_of_attributes                = 0;
+	int number_of_entries                   = 0;
 	int number_of_extents                   = 0;
 	int number_of_sub_entries               = 0;
 	int result                              = 0;
@@ -3884,6 +3885,131 @@ int fsntfs_test_volume_synthetic_file_entries(
 		 result,
 		 1 );
 	}
+	result = libfsntfs_file_entry_free(
+	          &file_entry,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Open MFT entry 2 that has its $DATA attributes in 2 MFT entries
+	 */
+	result = libfsntfs_volume_get_file_entry_by_index(
+	          volume,
+	          2,
+	          &file_entry,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsntfs_file_entry_get_number_of_attributes(
+	          file_entry,
+	          &number_of_attributes,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "number_of_attributes",
+	 number_of_attributes,
+	 3 );
+
+	result = libfsntfs_file_entry_get_attribute_by_index(
+	          file_entry,
+	          0,
+	          &attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_attribute_list_attribute_get_number_of_entries(
+	          attribute,
+	          &number_of_entries,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "number_of_entries",
+	 number_of_entries,
+	 2 );
+
+	result = libfsntfs_attribute_free(
+	          &attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_file_entry_get_number_of_extents(
+	          file_entry,
+	          &number_of_extents,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "number_of_extents",
+	 number_of_extents,
+	 2 );
+
+	read_count = libfsntfs_file_entry_read_buffer_at_offset(
+	              file_entry,
+	              buffer,
+	              16,
+	              0,
+	              &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_SSIZE(
+	 "read_count",
+	 read_count,
+	 (ssize_t) 16 );
+
+	FSNTFS_TEST_ASSERT_EQUAL_UINT8(
+	 "buffer[ 0 ]",
+	 buffer[ 0 ],
+	 (uint8_t) 0x7f );
+
+	read_count = libfsntfs_file_entry_read_buffer_at_offset(
+	              file_entry,
+	              buffer,
+	              16,
+	              4096,
+	              &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_SSIZE(
+	 "read_count",
+	 read_count,
+	 (ssize_t) 16 );
+
+	FSNTFS_TEST_ASSERT_EQUAL_UINT8(
+	 "buffer[ 0 ]",
+	 buffer[ 0 ],
+	 (uint8_t) 0x40 );
+
 	result = libfsntfs_file_entry_free(
 	          &file_entry,
 	          &error );
