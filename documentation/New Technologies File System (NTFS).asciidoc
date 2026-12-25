@@ -2093,11 +2093,11 @@ Contains the mapping of the security descriptor identifier (in $STANDARD_INFORMA
 | Offset | Size | Value | Description
 | 0 | 4 | | Security descriptor hash
 | 4 | 4 | | Security descriptor identifier
-| 12 | 8 | | Security descriptor data offset (in $SDS)
-| 20 | 4 | | Security descriptor data size (in $SDS)
-| 24 | ... | | Security descriptor data +
+| 8 | 8 | | Security descriptor data offset (in $SDS)
+| 16 | 4 | | Security descriptor data size (in $SDS)
+| 20 | ... | | Security descriptor data +
 See: https://github.com/libyal/libfwnt/blob/main/documentation/Security%20Descriptor.asciidoc[[LIBFWNT\]]
-| ... | ... | | 16-bit alignment padding.
+| ... | ... | | 16-byte alignment padding.
 |===
 
 == The object identifiers
