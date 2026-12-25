@@ -322,7 +322,7 @@ int libfsntfs_mft_attribute_list_read_data(
 		if( libfsntfs_mft_attribute_list_entry_read_data(
 		     mft_attribute_list_entry,
 		     &( data[ data_offset ] ),
-		     data_size,
+		     data_size - data_offset,
 		     error ) != 1 )
 		{
 			libcerror_error_set(
