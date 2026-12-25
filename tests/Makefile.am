@@ -417,14 +417,19 @@ fsntfs_test_data_stream_LDADD = \
 
 fsntfs_test_directory_entries_tree_SOURCES = \
 	fsntfs_test_directory_entries_tree.c \
+	fsntfs_test_functions.c fsntfs_test_functions.h \
 	fsntfs_test_libbfio.h \
+	fsntfs_test_libcdata.h \
 	fsntfs_test_libcerror.h \
+	fsntfs_test_libfdata.h \
 	fsntfs_test_libfsntfs.h \
 	fsntfs_test_macros.h \
 	fsntfs_test_memory.c fsntfs_test_memory.h \
 	fsntfs_test_unused.h
 
 fsntfs_test_directory_entries_tree_LDADD = \
+	@LIBFDATA_LIBADD@ \
+	@LIBFCACHE_LIBADD@ \
 	@LIBBFIO_LIBADD@ \
 	@LIBCPATH_LIBADD@ \
 	@LIBCFILE_LIBADD@ \
