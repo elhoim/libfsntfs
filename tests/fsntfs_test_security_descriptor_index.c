@@ -31,12 +31,14 @@
 
 #include "fsntfs_test_libbfio.h"
 #include "fsntfs_test_libcerror.h"
+#include "fsntfs_test_libfcache.h"
 #include "fsntfs_test_libfsntfs.h"
 #include "fsntfs_test_macros.h"
 #include "fsntfs_test_memory.h"
 #include "fsntfs_test_unused.h"
 
 #include "../libfsntfs/libfsntfs_definitions.h"
+#include "../libfsntfs/libfsntfs_index.h"
 #include "../libfsntfs/libfsntfs_io_handle.h"
 #include "../libfsntfs/libfsntfs_mft_attribute.h"
 #include "../libfsntfs/libfsntfs_mft_entry.h"
@@ -1006,7 +1008,9 @@ int fsntfs_test_security_descriptor_index_read_and_get_entry(
 	libfsntfs_security_descriptor_index_t *security_descriptor_index    = NULL;
 	libfsntfs_security_descriptor_values_t *security_descriptor_values  = NULL;
 	size_t data_size                                                    = 0;
+	size_t node_offset                                                  = 0;
 	int result                                                          = 0;
+	int vcn                                                             = 0;
 
 	/* Initialize test data
 	 */
@@ -1494,6 +1498,84 @@ int fsntfs_test_security_descriptor_index_read_and_get_entry(
 	 "result",
 	 result,
 	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test lookup in sub nodes that refer to each other, with an index node cache
+	 * that is smaller than the number of nested sub nodes
+	 */
+	for( vcn = 0;
+	     vcn < 2;
+	     vcn++ )
+	{
+		node_offset = (size_t) ( vcn + 1 ) * 4096;
+
+		if( vcn == 0 )
+		{
+			if( memory_copy(
+			     &( disk_data[ node_offset ] ),
+			     &( disk_data[ 0x2000 ] ),
+			     4096 ) == NULL )
+			{
+				goto on_error;
+			}
+		}
+		byte_stream_copy_from_uint64_little_endian(
+		 &( disk_data[ node_offset + 16 ] ),
+		 (uint64_t) vcn );
+
+		data_size = fsntfs_test_security_descriptor_index_write_sii_value(
+		             &( disk_data[ node_offset + 64 ] ),
+		             0,
+		             0,
+		             0,
+		             0,
+		             LIBFSNTFS_INDEX_VALUE_FLAG_IS_LAST | LIBFSNTFS_INDEX_VALUE_FLAG_IS_BRANCH_NODE,
+		             (uint64_t) ( 1 - vcn ) );
+
+		byte_stream_copy_from_uint32_little_endian(
+		 &( disk_data[ node_offset + 28 ] ),
+		 (uint32_t) ( 40 + data_size ) );
+	}
+	result = libfcache_cache_free(
+	          &( security_descriptor_index->sii_index->index_node_cache ),
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfcache_cache_initialize(
+	          &( security_descriptor_index->sii_index->index_node_cache ),
+	          1,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_security_descriptor_index_get_entry_by_identifier(
+	          security_descriptor_index,
+	          file_io_handle,
+	          257,
+	          &security_descriptor_values,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "security_descriptor_values",
+	 security_descriptor_values );
 
 	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
 	 "error",

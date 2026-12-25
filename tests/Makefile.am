@@ -939,6 +939,7 @@ fsntfs_test_security_descriptor_attribute_LDADD = \
 fsntfs_test_security_descriptor_index_SOURCES = \
 	fsntfs_test_libbfio.h \
 	fsntfs_test_libcerror.h \
+	fsntfs_test_libfcache.h \
 	fsntfs_test_libfsntfs.h \
 	fsntfs_test_macros.h \
 	fsntfs_test_memory.c fsntfs_test_memory.h \
@@ -946,6 +947,7 @@ fsntfs_test_security_descriptor_index_SOURCES = \
 	fsntfs_test_unused.h
 
 fsntfs_test_security_descriptor_index_LDADD = \
+	@LIBFCACHE_LIBADD@ \
 	@LIBBFIO_LIBADD@ \
 	@LIBCPATH_LIBADD@ \
 	@LIBCFILE_LIBADD@ \

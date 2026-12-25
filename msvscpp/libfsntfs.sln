@@ -492,6 +492,7 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "fsntfs_test_sds_index_value
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "fsntfs_test_security_descriptor_index", "fsntfs_test_security_descriptor_index\fsntfs_test_security_descriptor_index.vcproj", "{AF956C6B-4E27-487E-B795-7F8503A4B5AB}"
 	ProjectSection(ProjectDependencies) = postProject
+		{D46D1213-A541-465A-B75B-B5BE4DF98CDB} = {D46D1213-A541-465A-B75B-B5BE4DF98CDB}
 		{D1CA56F0-00C0-4E8C-BD6F-8A15619A954D} = {D1CA56F0-00C0-4E8C-BD6F-8A15619A954D}
 		{4C79D798-FB54-4CD5-9067-9BDC8678478A} = {4C79D798-FB54-4CD5-9067-9BDC8678478A}
 	EndProjectSection
