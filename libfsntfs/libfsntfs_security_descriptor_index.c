@@ -373,6 +373,7 @@ int libfsntfs_security_descriptor_index_get_entry_from_index_node_by_identifier(
 	size_t security_descriptor_data_size                                         = 0;
 	ssize_t read_count                                                           = 0;
 	off64_t index_entry_offset                                                   = 0;
+	uint64_t sub_node_vcn                                                        = 0;
 	int compare_result                                                           = 0;
 	int index_value_entry                                                        = 0;
 	int is_allocated                                                             = 0;
@@ -785,14 +786,18 @@ int libfsntfs_security_descriptor_index_get_entry_from_index_node_by_identifier(
 	}
 	else if( ( index_value->flags & LIBFSNTFS_INDEX_VALUE_FLAG_IS_BRANCH_NODE ) != 0 )
 	{
-		index_entry_offset = (off64_t) index_value->sub_node_vcn * (off64_t) security_descriptor_index->sii_index->io_handle->cluster_block_size;
+		/* The index value can be freed when the sub nodes are read
+		 */
+		sub_node_vcn = index_value->sub_node_vcn;
+
+		index_entry_offset = (off64_t) sub_node_vcn * (off64_t) security_descriptor_index->sii_index->io_handle->cluster_block_size;
 
 		if( libfsntfs_index_get_sub_node(
 		     security_descriptor_index->sii_index,
 		     file_io_handle,
 		     security_descriptor_index->sii_index->index_node_cache,
 		     index_entry_offset,
-		     (int) index_value->sub_node_vcn,
+		     (int) sub_node_vcn,
 		     &sub_node,
 		     error ) != 1 )
 		{
@@ -802,7 +807,7 @@ int libfsntfs_security_descriptor_index_get_entry_from_index_node_by_identifier(
 			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
 			 "%s: unable to retrieve sub node with VCN: %d at offset: 0x%08" PRIx64 ".",
 			 function,
-			 (int) index_value->sub_node_vcn,
+			 (int) sub_node_vcn,
 			 index_entry_offset );
 
 			goto on_error;
@@ -824,7 +829,7 @@ int libfsntfs_security_descriptor_index_get_entry_from_index_node_by_identifier(
 			 LIBCERROR_IO_ERROR_READ_FAILED,
 			 "%s: unable to retrieve security descriptor by identifier from index entry with VCN: %d at offset: 0x%08" PRIx64 ".",
 			 function,
-			 (int) index_value->sub_node_vcn,
+			 (int) sub_node_vcn,
 			 index_entry_offset );
 
 			goto on_error;
