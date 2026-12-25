@@ -1454,7 +1454,7 @@ int libfsntfs_directory_entries_tree_get_entry_from_index_node_by_utf8_name(
 		{
 			result = libcdata_btree_get_value_by_value(
 			          directory_entries_tree->short_names_tree,
-			          (intptr_t *) directory_entry,
+			          (intptr_t *) safe_directory_entry,
 			          (int (*)(intptr_t *, intptr_t *, libcerror_error_t **)) &libfsntfs_directory_entry_compare_by_file_reference,
 			          &upper_node,
 			          (intptr_t **) &existing_directory_entry,
@@ -1926,7 +1926,7 @@ int libfsntfs_directory_entries_tree_get_entry_from_index_node_by_utf16_name(
 		{
 			result = libcdata_btree_get_value_by_value(
 			          directory_entries_tree->short_names_tree,
-			          (intptr_t *) directory_entry,
+			          (intptr_t *) safe_directory_entry,
 			          (int (*)(intptr_t *, intptr_t *, libcerror_error_t **)) &libfsntfs_directory_entry_compare_by_file_reference,
 			          &upper_node,
 			          (intptr_t **) &existing_directory_entry,
