@@ -373,6 +373,7 @@ int libfsntfs_security_descriptor_index_get_entry_from_index_node_by_identifier(
 	size_t security_descriptor_data_size                                         = 0;
 	ssize_t read_count                                                           = 0;
 	off64_t index_entry_offset                                                   = 0;
+	uint32_t vcn_size                                                            = 0;
 	int compare_result                                                           = 0;
 	int index_value_entry                                                        = 0;
 	int is_allocated                                                             = 0;
@@ -785,7 +786,21 @@ int libfsntfs_security_descriptor_index_get_entry_from_index_node_by_identifier(
 	}
 	else if( ( index_value->flags & LIBFSNTFS_INDEX_VALUE_FLAG_IS_BRANCH_NODE ) != 0 )
 	{
-		index_entry_offset = (off64_t) index_value->sub_node_vcn * (off64_t) security_descriptor_index->sii_index->io_handle->cluster_block_size;
+		if( libfsntfs_index_get_vcn_size(
+		     security_descriptor_index->sii_index,
+		     &vcn_size,
+		     error ) != 1 )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+			 "%s: unable to retrieve VCN size.",
+			 function );
+
+			goto on_error;
+		}
+		index_entry_offset = (off64_t) index_value->sub_node_vcn * (off64_t) vcn_size;
 
 		if( libfsntfs_index_get_sub_node(
 		     security_descriptor_index->sii_index,
