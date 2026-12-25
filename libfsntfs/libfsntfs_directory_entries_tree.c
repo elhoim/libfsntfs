@@ -494,6 +494,7 @@ int libfsntfs_directory_entries_tree_read_from_index_node(
 	static char *function                = "libfsntfs_directory_entries_tree_read_from_index_node";
 	off64_t index_entry_offset           = 0;
 	uint32_t index_value_flags           = 0;
+	uint32_t vcn_size                    = 0;
 	int index_value_entry                = 0;
 	int is_allocated                     = 0;
 	int number_of_index_values           = 0;
@@ -698,7 +699,21 @@ int libfsntfs_directory_entries_tree_read_from_index_node(
 #endif
 			if( is_allocated != 0 )
 			{
-				index_entry_offset = (off64_t) index_value->sub_node_vcn * (off64_t) directory_entries_tree->i30_index->io_handle->cluster_block_size;
+				if( libfsntfs_index_get_vcn_size(
+				     directory_entries_tree->i30_index,
+				     &vcn_size,
+				     error ) != 1 )
+				{
+					libcerror_error_set(
+					 error,
+					 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+					 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+					 "%s: unable to retrieve VCN size.",
+					 function );
+
+					goto on_error;
+				}
+				index_entry_offset = (off64_t) index_value->sub_node_vcn * (off64_t) vcn_size;
 
 				if( libfsntfs_index_get_sub_node(
 				     directory_entries_tree->i30_index,
@@ -1218,6 +1233,7 @@ int libfsntfs_directory_entries_tree_get_entry_from_index_node_by_utf8_name(
 	libfsntfs_index_value_t *index_value                  = NULL;
 	static char *function                                 = "libfsntfs_directory_entries_tree_get_entry_from_index_node_by_utf8_name";
 	off64_t index_entry_offset                            = 0;
+	uint32_t vcn_size                                     = 0;
 	int compare_result                                    = 0;
 	int index_value_entry                                 = 0;
 	int is_allocated                                      = 0;
@@ -1539,7 +1555,21 @@ int libfsntfs_directory_entries_tree_get_entry_from_index_node_by_utf8_name(
 		}
 		else if( is_allocated != 0 )
 		{
-			index_entry_offset = (off64_t) index_value->sub_node_vcn * (off64_t) directory_entries_tree->i30_index->io_handle->cluster_block_size;
+			if( libfsntfs_index_get_vcn_size(
+			     directory_entries_tree->i30_index,
+			     &vcn_size,
+			     error ) != 1 )
+			{
+				libcerror_error_set(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+				 "%s: unable to retrieve VCN size.",
+				 function );
+
+				goto on_error;
+			}
+			index_entry_offset = (off64_t) index_value->sub_node_vcn * (off64_t) vcn_size;
 
 			if( libfsntfs_index_get_sub_node(
 			     directory_entries_tree->i30_index,
@@ -1689,6 +1719,7 @@ int libfsntfs_directory_entries_tree_get_entry_from_index_node_by_utf16_name(
 	libfsntfs_index_value_t *index_value                  = NULL;
 	static char *function                                 = "libfsntfs_directory_entries_tree_get_entry_from_index_node_by_utf16_name";
 	off64_t index_entry_offset                            = 0;
+	uint32_t vcn_size                                     = 0;
 	int compare_result                                    = 0;
 	int index_value_entry                                 = 0;
 	int is_allocated                                      = 0;
@@ -2011,7 +2042,21 @@ int libfsntfs_directory_entries_tree_get_entry_from_index_node_by_utf16_name(
 		}
 		else if( is_allocated != 0 )
 		{
-			index_entry_offset = (off64_t) index_value->sub_node_vcn * (off64_t) directory_entries_tree->i30_index->io_handle->cluster_block_size;
+			if( libfsntfs_index_get_vcn_size(
+			     directory_entries_tree->i30_index,
+			     &vcn_size,
+			     error ) != 1 )
+			{
+				libcerror_error_set(
+				 error,
+				 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+				 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+				 "%s: unable to retrieve VCN size.",
+				 function );
+
+				goto on_error;
+			}
+			index_entry_offset = (off64_t) index_value->sub_node_vcn * (off64_t) vcn_size;
 
 			if( libfsntfs_index_get_sub_node(
 			     directory_entries_tree->i30_index,
@@ -2164,6 +2209,7 @@ int libfsntfs_directory_entries_tree_read_element_data(
 	off64_t index_entry_offset                            = 0;
 	off64_t sub_node_vcn                                  = 0;
 	uint32_t index_entry_size                             = 0;
+	uint32_t vcn_size                                     = 0;
 	int index_value_entry                                 = 0;
 	int is_allocated                                      = 0;
 	int result                                            = 0;
@@ -2280,12 +2326,23 @@ int libfsntfs_directory_entries_tree_read_element_data(
 
 			goto on_error;
 		}
-		sub_node_vcn = index_value_offset / index_entry_size;
-
-		if( index_entry_size > directory_entries_tree->i30_index->io_handle->cluster_block_size )
+		if( libfsntfs_index_get_vcn_size(
+		     directory_entries_tree->i30_index,
+		     &vcn_size,
+		     error ) != 1 )
 		{
-			sub_node_vcn *= index_entry_size / directory_entries_tree->i30_index->io_handle->cluster_block_size;
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+			 "%s: unable to retrieve VCN size.",
+			 function );
+
+			goto on_error;
 		}
+		index_entry_offset = ( index_value_offset / index_entry_size ) * index_entry_size;
+		sub_node_vcn       = index_entry_offset / vcn_size;
+
 		is_allocated = libfsntfs_index_sub_node_is_allocated(
 		                directory_entries_tree->i30_index,
 		                (int) sub_node_vcn,
@@ -2315,8 +2372,6 @@ int libfsntfs_directory_entries_tree_read_element_data(
 
 			goto on_error;
 		}
-		index_entry_offset = (off64_t) sub_node_vcn * (off64_t) directory_entries_tree->i30_index->io_handle->cluster_block_size;
-
 		if( libfsntfs_index_get_sub_node(
 		     directory_entries_tree->i30_index,
 		     file_io_handle,

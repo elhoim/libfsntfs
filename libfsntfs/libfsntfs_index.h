@@ -122,6 +122,11 @@ int libfsntfs_index_get_index_entry_size(
      uint32_t *index_entry_size,
      libcerror_error_t **error );
 
+int libfsntfs_index_get_vcn_size(
+     libfsntfs_index_t *index,
+     uint32_t *vcn_size,
+     libcerror_error_t **error );
+
 int libfsntfs_index_get_attribute_type(
      libfsntfs_index_t *index,
      uint32_t *attribute_type,
