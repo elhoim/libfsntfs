@@ -1032,6 +1032,78 @@ int libfsntfs_index_get_index_entry_size(
 	return( 1 );
 }
 
+/* Retrieves the size of an index virtual cluster number (VCN)
+ * Returns 1 if successful or -1 on error
+ */
+int libfsntfs_index_get_vcn_size(
+     libfsntfs_index_t *index,
+     uint32_t *vcn_size,
+     libcerror_error_t **error )
+{
+	static char *function     = "libfsntfs_index_get_vcn_size";
+	uint32_t index_entry_size = 0;
+
+	if( index == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid index.",
+		 function );
+
+		return( -1 );
+	}
+	if( index->io_handle == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid index - missing IO handle.",
+		 function );
+
+		return( -1 );
+	}
+	if( vcn_size == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid VCN size.",
+		 function );
+
+		return( -1 );
+	}
+	if( libfsntfs_index_root_header_get_index_entry_size(
+	     index->root_header,
+	     &index_entry_size,
+	     error ) != 1 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+		 "%s: unable to retrieve index entry size.",
+		 function );
+
+		return( -1 );
+	}
+	/* An index VCN is stored in units of 512 bytes if the cluster block size
+	 * is larger than the index entry size
+	 */
+	if( index->io_handle->cluster_block_size > index_entry_size )
+	{
+		*vcn_size = 512;
+	}
+	else
+	{
+		*vcn_size = (uint32_t) index->io_handle->cluster_block_size;
+	}
+	return( 1 );
+}
+
 /* Retrieves the attribute type
  * Returns 1 if successful or -1 on error
  */
@@ -1119,6 +1191,7 @@ int libfsntfs_index_sub_node_is_allocated(
 	static char *function       = "libfsntfs_index_sub_node_is_allocated";
 	off64_t sub_node_vcn_offset = 0;
 	uint32_t index_entry_size   = 0;
+	uint32_t vcn_size           = 0;
 	int result                  = 0;
 
 	if( index == NULL )
@@ -1157,7 +1230,21 @@ int libfsntfs_index_sub_node_is_allocated(
 
 		return( -1 );
 	}
-	sub_node_vcn_offset = (off64_t) sub_node_vcn * (off64_t) index->io_handle->cluster_block_size;
+	if( libfsntfs_index_get_vcn_size(
+	     index,
+	     &vcn_size,
+	     error ) != 1 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+		 "%s: unable to retrieve VCN size.",
+		 function );
+
+		return( -1 );
+	}
+	sub_node_vcn_offset = (off64_t) sub_node_vcn * (off64_t) vcn_size;
 
 	result = libcdata_range_list_range_is_present(
 	          index->bitmap_values->allocated_block_list,
