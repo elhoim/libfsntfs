@@ -207,6 +207,15 @@ void fsntfstools_getopt_wrapped_fprint(
 	{
 		return;
 	}
+	if( maximum_line_length <= 0 )
+	{
+		return;
+	}
+	if( ( start_line_index < 0 )
+	 || ( start_line_index >= maximum_line_length ) )
+	{
+		return;
+	}
 	if( text == NULL )
 	{
 		return;
@@ -238,6 +247,11 @@ void fsntfstools_getopt_wrapped_fprint(
 			}
 			next_word_offset++;
 
+			if( ( ( next_word_offset - line_offset ) > (size_t) maximum_line_length )
+			 && ( word_offset > line_offset ) )
+			{
+				break;
+			}
 			word_offset = next_word_offset;
 		}
 		line_length = word_offset - line_offset;
@@ -516,6 +530,7 @@ void fsntfstools_getopt_usage_fprint(
 }
 
 /* Determines the getopt options string
+ * Returns 1 if successful or -1 on error
  */
 int fsntfstools_getopt_get_options_string(
      const fsntfstools_option_t *options,

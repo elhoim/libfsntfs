@@ -5383,7 +5383,7 @@ int info_handle_bodyfile_file_name_attribute_fprint(
 		file_mode_string[ 5 ] = '-';
 		file_mode_string[ 8 ] = '-';
 	}
-	/* Colums in a Sleuthkit 3.x and later bodyfile
+	/* Columns in a Sleuthkit 3.x and later bodyfile
 	 * MD5|name|inode|mode_as_string|UID|GID|size|atime|mtime|ctime|crtime
 	 */
 	fprintf(
@@ -5658,7 +5658,7 @@ int info_handle_bodyfile_i30_entry_fprint(
 		file_mode_string[ 5 ] = '-';
 		file_mode_string[ 8 ] = '-';
 	}
-	/* Colums in a Sleuthkit 3.x and later bodyfile
+	/* Columns in a Sleuthkit 3.x and later bodyfile
 	 * MD5|name|inode|mode_as_string|UID|GID|size|atime|mtime|ctime|crtime
 	 */
 	fprintf(
@@ -5994,7 +5994,7 @@ int info_handle_bodyfile_index_root_attribute_fprint(
 		file_mode_string[ 5 ] = '-';
 		file_mode_string[ 8 ] = '-';
 	}
-	/* Colums in a Sleuthkit 3.x and later bodyfile
+	/* Columns in a Sleuthkit 3.x and later bodyfile
 	 * MD5|name|inode|mode_as_string|UID|GID|size|atime|mtime|ctime|crtime
 	 */
 	fprintf(
@@ -6457,7 +6457,7 @@ int info_handle_bodyfile_file_entry_value_fprint(
 			 "\n" );
 		}
 	}
-	/* Colums in a Sleuthkit 3.x and later bodyfile
+	/* Columns in a Sleuthkit 3.x and later bodyfile
 	 * MD5|name|inode|mode_as_string|UID|GID|size|atime|mtime|ctime|crtime
 	 */
 	fprintf(
@@ -8194,6 +8194,17 @@ int info_handle_mft_entries_fprint(
 	uint64_t number_of_file_entries = 0;
 	int result                      = 0;
 
+	if( info_handle == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid info handle.",
+		 function );
+
+		return( -1 );
+	}
 	if( info_handle->input_mft_metadata_file != NULL )
 	{
 		result = libfsntfs_mft_metadata_file_get_number_of_file_entries(
@@ -8315,21 +8326,24 @@ int info_handle_file_entry_fprint_by_path(
 	path_length = system_string_length(
 	               path );
 
-	for( path_index = path_length - 1;
-	     path_index > 0;
-	     path_index-- )
+	if( path_length > 0 )
 	{
-		if( path[ path_index ] == (system_character_t) ':' )
+		for( path_index = path_length - 1;
+		     path_index > 0;
+		     path_index-- )
 		{
-			data_stream_name_index = path_index + 1;
+			if( path[ path_index ] == (system_character_t) ':' )
+			{
+				data_stream_name_index = path_index + 1;
 
-			break;
+				break;
+			}
+			else if( path[ path_index ] == (system_character_t) LIBFSNTFS_SEPARATOR )
+			{
+				break;
+			}
+			data_stream_name_length++;
 		}
-		else if( path[ path_index ] == (system_character_t) LIBFSNTFS_SEPARATOR )
-		{
-			break;
-		}
-		data_stream_name_length++;
 	}
 	if( data_stream_name_index > 0 )
 	{

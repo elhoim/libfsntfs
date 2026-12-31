@@ -232,10 +232,10 @@ int bodyfile_path_string_copy_from_file_entry_path(
 		}
 		/* Replace:
 		 *   Escape character (\) by \\
-		 *   Bodyfile value seperator (|) by \|
+		 *   Bodyfile value separator (|) by \|
 		 */
-                else if( ( unicode_character == (libuna_unicode_character_t) escape_character )
-                      || ( unicode_character == '|' ) )
+		else if( ( unicode_character == (libuna_unicode_character_t) escape_character )
+		      || ( unicode_character == '|' ) )
 		{
 			if( ( path_index + 2 ) > safe_path_size )
 			{
