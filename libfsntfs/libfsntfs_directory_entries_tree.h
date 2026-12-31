@@ -60,6 +60,14 @@ struct libfsntfs_directory_entries_tree
 	 */
 	libfcache_cache_t *entries_cache;
 
+	/* The read sub nodes bitmap
+	 */
+	uint8_t *read_sub_nodes_bitmap;
+
+	/* The read sub nodes bitmap size
+	 */
+	size_t read_sub_nodes_bitmap_size;
+
 	/* Value to indicate case folding should be used
 	 */
 	uint8_t use_case_folding;
@@ -78,6 +86,11 @@ int libfsntfs_directory_entries_tree_insert_index_value(
      int index_value_entry,
      libfsntfs_index_value_t *index_value,
      uint32_t index_value_flags,
+     libcerror_error_t **error );
+
+int libfsntfs_directory_entries_tree_set_sub_node_read(
+     libfsntfs_directory_entries_tree_t *directory_entries_tree,
+     off64_t index_entry_offset,
      libcerror_error_t **error );
 
 int libfsntfs_directory_entries_tree_read_from_index_node(

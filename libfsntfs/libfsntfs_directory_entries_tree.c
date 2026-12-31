@@ -206,6 +206,11 @@ int libfsntfs_directory_entries_tree_free(
 				result = -1;
 			}
 		}
+		if( ( *directory_entries_tree )->read_sub_nodes_bitmap != NULL )
+		{
+			memory_free(
+			 ( *directory_entries_tree )->read_sub_nodes_bitmap );
+		}
 		memory_free(
 		 *directory_entries_tree );
 
@@ -478,6 +483,132 @@ on_error:
 	return( -1 );
 }
 
+/* Marks the sub node at a specific index entry offset as read
+ * Returns 1 if successful, 0 if the sub node was already read or -1 on error
+ */
+int libfsntfs_directory_entries_tree_set_sub_node_read(
+     libfsntfs_directory_entries_tree_t *directory_entries_tree,
+     off64_t index_entry_offset,
+     libcerror_error_t **error )
+{
+	static char *function     = "libfsntfs_directory_entries_tree_set_sub_node_read";
+	void *reallocation        = NULL;
+	size_t bitmap_size        = 0;
+	uint64_t bitmap_offset    = 0;
+	uint64_t index_entry      = 0;
+	uint32_t index_entry_size = 0;
+	uint8_t bitmap_value      = 0;
+
+	if( directory_entries_tree == NULL )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_INVALID_VALUE,
+		 "%s: invalid directory entries tree.",
+		 function );
+
+		return( -1 );
+	}
+	if( index_entry_offset < 0 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_ARGUMENTS,
+		 LIBCERROR_ARGUMENT_ERROR_VALUE_LESS_THAN_ZERO,
+		 "%s: invalid index entry offset value less than zero.",
+		 function );
+
+		return( -1 );
+	}
+	if( libfsntfs_index_get_index_entry_size(
+	     directory_entries_tree->i30_index,
+	     &index_entry_size,
+	     error ) != 1 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_GET_FAILED,
+		 "%s: unable to retrieve index entry size.",
+		 function );
+
+		return( -1 );
+	}
+	if( index_entry_size == 0 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		 LIBCERROR_RUNTIME_ERROR_VALUE_OUT_OF_BOUNDS,
+		 "%s: invalid index entry size value out of bounds.",
+		 function );
+
+		return( -1 );
+	}
+	/* Different VCNs can refer to the same index entry
+	 */
+	index_entry   = (uint64_t) index_entry_offset / index_entry_size;
+	bitmap_offset = index_entry / 8;
+	bitmap_value  = (uint8_t) ( 1 << ( index_entry % 8 ) );
+
+	if( bitmap_offset >= (uint64_t) directory_entries_tree->read_sub_nodes_bitmap_size )
+	{
+		if( bitmap_offset >= (uint64_t) ( MEMORY_MAXIMUM_ALLOCATION_SIZE / 2 ) )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+			 LIBCERROR_RUNTIME_ERROR_VALUE_OUT_OF_BOUNDS,
+			 "%s: invalid bitmap offset value out of bounds.",
+			 function );
+
+			return( -1 );
+		}
+		bitmap_size = ( (size_t) bitmap_offset + 1 ) * 2;
+
+		reallocation = memory_reallocate(
+		                directory_entries_tree->read_sub_nodes_bitmap,
+		                sizeof( uint8_t ) * bitmap_size );
+
+		if( reallocation == NULL )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_MEMORY,
+			 LIBCERROR_MEMORY_ERROR_INSUFFICIENT,
+			 "%s: unable to resize read sub nodes bitmap.",
+			 function );
+
+			return( -1 );
+		}
+		directory_entries_tree->read_sub_nodes_bitmap = (uint8_t *) reallocation;
+
+		if( memory_set(
+		     &( directory_entries_tree->read_sub_nodes_bitmap[ directory_entries_tree->read_sub_nodes_bitmap_size ] ),
+		     0,
+		     bitmap_size - directory_entries_tree->read_sub_nodes_bitmap_size ) == NULL )
+		{
+			libcerror_error_set(
+			 error,
+			 LIBCERROR_ERROR_DOMAIN_MEMORY,
+			 LIBCERROR_MEMORY_ERROR_SET_FAILED,
+			 "%s: unable to clear read sub nodes bitmap.",
+			 function );
+
+			return( -1 );
+		}
+		directory_entries_tree->read_sub_nodes_bitmap_size = bitmap_size;
+	}
+	if( ( directory_entries_tree->read_sub_nodes_bitmap[ bitmap_offset ] & bitmap_value ) != 0 )
+	{
+		return( 0 );
+	}
+	directory_entries_tree->read_sub_nodes_bitmap[ bitmap_offset ] |= bitmap_value;
+
+	return( 1 );
+}
+
 /* Reads the directory entries tree from an index node
  * Returns 1 if successful or -1 on error
  */
@@ -718,6 +849,37 @@ int libfsntfs_directory_entries_tree_read_from_index_node(
 					 (int) index_value->sub_node_vcn,
 					 index_entry_offset,
 					 index_entry_offset );
+
+					goto on_error;
+				}
+				/* Read every sub node only once to limit the number of nodes that are read
+				 */
+				result = libfsntfs_directory_entries_tree_set_sub_node_read(
+				          directory_entries_tree,
+				          index_entry_offset,
+				          error );
+
+				if( result == -1 )
+				{
+					libcerror_error_set(
+					 error,
+					 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+					 LIBCERROR_RUNTIME_ERROR_SET_FAILED,
+					 "%s: unable to mark sub node with VCN: %d as read.",
+					 function,
+					 (int) index_value->sub_node_vcn );
+
+					goto on_error;
+				}
+				else if( result == 0 )
+				{
+					libcerror_error_set(
+					 error,
+					 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+					 LIBCERROR_RUNTIME_ERROR_VALUE_ALREADY_SET,
+					 "%s: invalid sub node with VCN: %d value already read.",
+					 function,
+					 (int) index_value->sub_node_vcn );
 
 					goto on_error;
 				}
