@@ -168,6 +168,46 @@ int fsntfs_test_mft_attribute_list_read_data(
 	libcerror_error_free(
 	 &error );
 
+	/* Test with a size of the last entry that exceeds the remaining data size
+	 */
+	result = libfsntfs_mft_attribute_list_read_data(
+	          attribute_list,
+	          &( fsntfs_test_mft_attribute_list_data1[ 24 ] ),
+	          96,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test with a remaining data size that is smaller than an entry
+	 */
+	result = libfsntfs_mft_attribute_list_read_data(
+	          attribute_list,
+	          &( fsntfs_test_mft_attribute_list_data1[ 24 ] ),
+	          72,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
 #if defined( HAVE_FSNTFS_TEST_MEMORY )
 
 	/* Test libfsntfs_mft_attribute_list_read_data with malloc failing in libfsntfs_mft_attribute_list_entry_initialize
