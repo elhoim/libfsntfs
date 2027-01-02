@@ -59,6 +59,24 @@
 #include "../fsntfstools/mount_fuse.h"
 #include "../fsntfstools/mount_handle.h"
 
+/* The names of the members of mount_fuse_stat_t
+ */
+#if defined( __APPLE__ ) && defined( FUSE_DARWIN_ENABLE_EXTENSIONS ) && FUSE_DARWIN_ENABLE_EXTENSIONS == 1
+#define FSNTFS_TEST_STAT_SIZE	size
+#define FSNTFS_TEST_STAT_MODE	mode
+#define FSNTFS_TEST_STAT_NLINK	nlink
+#define FSNTFS_TEST_STAT_ATIME	atimespec.tv_sec
+#define FSNTFS_TEST_STAT_CTIME	ctimespec.tv_sec
+#define FSNTFS_TEST_STAT_MTIME	mtimespec.tv_sec
+#else
+#define FSNTFS_TEST_STAT_SIZE	st_size
+#define FSNTFS_TEST_STAT_MODE	st_mode
+#define FSNTFS_TEST_STAT_NLINK	st_nlink
+#define FSNTFS_TEST_STAT_ATIME	st_atime
+#define FSNTFS_TEST_STAT_CTIME	st_ctime
+#define FSNTFS_TEST_STAT_MTIME	st_mtime
+#endif
+
 #if !defined( LIBFSNTFS_HAVE_BFIO )
 
 LIBFSNTFS_EXTERN \
@@ -291,27 +309,27 @@ int fsntfs_test_tools_mount_fuse_set_stat_info(
 
 	FSNTFS_TEST_ASSERT_EQUAL_INT64(
 	 "st_size",
-	 (int64_t) stat_info.st_size,
+	 (int64_t) stat_info.FSNTFS_TEST_STAT_SIZE,
 	 (int64_t) 1234 );
 
 	FSNTFS_TEST_ASSERT_EQUAL_INT(
 	 "st_nlink",
-	 (int) stat_info.st_nlink,
+	 (int) stat_info.FSNTFS_TEST_STAT_NLINK,
 	 2 );
 
 	FSNTFS_TEST_ASSERT_EQUAL_INT64(
 	 "st_atime",
-	 (int64_t) stat_info.st_atime,
+	 (int64_t) stat_info.FSNTFS_TEST_STAT_ATIME,
 	 (int64_t) 1 );
 
 	FSNTFS_TEST_ASSERT_EQUAL_INT64(
 	 "st_ctime",
-	 (int64_t) stat_info.st_ctime,
+	 (int64_t) stat_info.FSNTFS_TEST_STAT_CTIME,
 	 (int64_t) 2 );
 
 	FSNTFS_TEST_ASSERT_EQUAL_INT64(
 	 "st_mtime",
-	 (int64_t) stat_info.st_mtime,
+	 (int64_t) stat_info.FSNTFS_TEST_STAT_MTIME,
 	 (int64_t) 3 );
 
 	/* Test error cases
@@ -459,17 +477,17 @@ int fsntfs_test_tools_mount_fuse_functions(
 
 	FSNTFS_TEST_ASSERT_EQUAL_INT(
 	 "st_mode",
-	 (int) stat_info.st_mode,
+	 (int) stat_info.FSNTFS_TEST_STAT_MODE,
 	 (int) ( S_IFREG | 0444 ) );
 
 	FSNTFS_TEST_ASSERT_EQUAL_INT64(
 	 "st_size",
-	 (int64_t) stat_info.st_size,
+	 (int64_t) stat_info.FSNTFS_TEST_STAT_SIZE,
 	 (int64_t) 4096 );
 
 	FSNTFS_TEST_ASSERT_EQUAL_INT64(
 	 "st_mtime",
-	 (int64_t) stat_info.st_mtime,
+	 (int64_t) stat_info.FSNTFS_TEST_STAT_MTIME,
 	 (int64_t) 1431672895 );
 
 	result = fsntfs_test_tools_mount_fuse_getattr(
@@ -483,7 +501,7 @@ int fsntfs_test_tools_mount_fuse_functions(
 
 	FSNTFS_TEST_ASSERT_EQUAL_INT(
 	 "st_mode",
-	 (int) stat_info.st_mode,
+	 (int) stat_info.FSNTFS_TEST_STAT_MODE,
 	 (int) ( S_IFDIR | 0555 ) );
 
 	result = fsntfs_test_tools_mount_fuse_getattr(
@@ -795,7 +813,7 @@ int fsntfs_test_tools_mount_fuse_functions(
 	}
 	FSNTFS_TEST_ASSERT_EQUAL_INT64(
 	 "st_size",
-	 (int64_t) fsntfs_test_tools_mount_fuse_stat_info[ 6 ].st_size,
+	 (int64_t) fsntfs_test_tools_mount_fuse_stat_info[ 6 ].FSNTFS_TEST_STAT_SIZE,
 	 (int64_t) 6000 );
 
 	/* Test a filler that reports the buffer is full
@@ -921,7 +939,7 @@ int fsntfs_test_tools_mount_fuse_functions(
 		{
 			FSNTFS_TEST_ASSERT_EQUAL_INT(
 			 "st_mode",
-			 (int) stat_info.st_mode,
+			 (int) stat_info.FSNTFS_TEST_STAT_MODE,
 			 (int) ( S_IFREG | 0444 ) );
 		}
 	}
