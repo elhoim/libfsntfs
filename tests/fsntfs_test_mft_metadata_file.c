@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <narrow_string.h>
 #include <system_string.h>
 #include <types.h>
@@ -45,6 +46,8 @@
 #include "fsntfs_test_memory.h"
 
 #include "../libfsntfs/libfsntfs_mft_metadata_file.h"
+#include "../libfsntfs/libfsntfs_io_handle.h"
+#include "../libfsntfs/libfsntfs_mft_entry.h"
 
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER ) && SIZEOF_WCHAR_T != 2 && SIZEOF_WCHAR_T != 4
 #error Unsupported size of wchar_t
@@ -187,6 +190,28 @@ int fsntfs_test_mft_metadata_file_close_source(
 	}
 	return( result );
 }
+
+#if !defined( LIBFSNTFS_HAVE_BFIO )
+
+LIBFSNTFS_EXTERN \
+int libfsntfs_volume_open_file_io_handle(
+     libfsntfs_volume_t *volume,
+     libbfio_handle_t *file_io_handle,
+     int access_flags,
+     libfsntfs_error_t **error );
+
+#endif /* !defined( LIBFSNTFS_HAVE_BFIO ) */
+
+#if !defined( LIBFSNTFS_HAVE_BFIO )
+
+LIBFSNTFS_EXTERN \
+int libfsntfs_mft_metadata_file_open_file_io_handle(
+     libfsntfs_mft_metadata_file_t *mft_metadata_file,
+     libbfio_handle_t *file_io_handle,
+     int access_flags,
+     libfsntfs_error_t **error );
+
+#endif /* !defined( LIBFSNTFS_HAVE_BFIO ) */
 
 /* Tests the libfsntfs_mft_metadata_file_initialize function
  * Returns 1 if successful or 0 if not
@@ -893,6 +918,882 @@ on_error:
 	{
 		libcerror_error_free(
 		 &error );
+	}
+	return( 0 );
+}
+
+/* Tests the mft metadata file functions with invalid arguments and internal values
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_mft_metadata_file_invalid_internal_values(
+     void )
+{
+	uint8_t utf8_name[ 64 ];
+	uint16_t utf16_name[ 64 ];
+
+	libfsntfs_internal_mft_metadata_file_t *internal_mft_metadata_file = NULL;
+	libbfio_handle_t *file_io_handle                                   = NULL;
+	libcerror_error_t *error                                           = NULL;
+	libfsntfs_mft_metadata_file_t *mft_metadata_file                   = NULL;
+	uint8_t *volume_data                                               = NULL;
+	libbfio_handle_t *handle                                           = NULL;
+	libfsntfs_attribute_t *attribute                                   = NULL;
+	libfsntfs_attribute_t *volume_information_attribute                = NULL;
+	libfsntfs_attribute_t *volume_name_attribute                       = NULL;
+	libfsntfs_file_entry_t *file_entry                                 = NULL;
+	libfsntfs_file_system_t *file_system                               = NULL;
+	libfsntfs_io_handle_t *io_handle                                   = NULL;
+	libfsntfs_mft_entry_t *mft_entry                                   = NULL;
+	size_t size                                                        = 0;
+	uint16_t value_16bit                                               = 0;
+	uint8_t major_version                                              = 0;
+	uint8_t minor_version                                              = 0;
+	int result                                                         = 0;
+	int attribute_index                                                = 0;
+
+	volume_data = (uint8_t *) memory_allocate(
+	                           FSNTFS_TEST_FEATURE_VOLUME_SIZE );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "volume_data",
+	 volume_data );
+
+	result = fsntfs_test_build_synthetic_ntfs_volume_with_features(
+	          volume_data,
+	          FSNTFS_TEST_FEATURE_VOLUME_SIZE );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsntfs_test_open_file_io_handle(
+	          &file_io_handle,
+	          &( volume_data[ FSNTFS_TEST_FEATURE_VOLUME_MFT_OFFSET ] ),
+	          FSNTFS_TEST_FEATURE_VOLUME_MFT_SIZE,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_mft_metadata_file_initialize(
+	          &mft_metadata_file,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_mft_metadata_file = (libfsntfs_internal_mft_metadata_file_t *) mft_metadata_file;
+
+	result = libfsntfs_mft_metadata_file_open_file_io_handle(
+	          mft_metadata_file,
+	          file_io_handle,
+	          LIBFSNTFS_OPEN_READ,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle = internal_mft_metadata_file->io_handle;
+	internal_mft_metadata_file->io_handle = NULL;
+
+	result = libfsntfs_mft_metadata_file_signal_abort(
+	          mft_metadata_file,
+	          &error );
+
+	internal_mft_metadata_file->io_handle = io_handle;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_metadata_file_open(
+	          NULL,
+	          "name",
+	          LIBFSNTFS_OPEN_READ,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_metadata_file_open(
+	          mft_metadata_file,
+	          NULL,
+	          LIBFSNTFS_OPEN_READ,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_metadata_file_open(
+	          mft_metadata_file,
+	          "name",
+	          0,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_metadata_file_open(
+	          mft_metadata_file,
+	          "name",
+	          LIBFSNTFS_ACCESS_FLAG_READ | LIBFSNTFS_ACCESS_FLAG_WRITE,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* The arguments are checked after whether the mft metadata file is already open
+	 */
+	handle = internal_mft_metadata_file->file_io_handle;
+	internal_mft_metadata_file->file_io_handle = NULL;
+
+	result = libfsntfs_mft_metadata_file_open_file_io_handle(
+	          mft_metadata_file,
+	          NULL,
+	          LIBFSNTFS_OPEN_READ,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_metadata_file_open_file_io_handle(
+	          mft_metadata_file,
+	          file_io_handle,
+	          0,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_metadata_file_open_file_io_handle(
+	          mft_metadata_file,
+	          file_io_handle,
+	          LIBFSNTFS_ACCESS_FLAG_READ | LIBFSNTFS_ACCESS_FLAG_WRITE,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	internal_mft_metadata_file->file_io_handle = handle;
+
+	result = libfsntfs_internal_mft_metadata_file_open_read(
+	          NULL,
+	          file_io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	io_handle = internal_mft_metadata_file->io_handle;
+	internal_mft_metadata_file->io_handle = NULL;
+
+	result = libfsntfs_internal_mft_metadata_file_open_read(
+	          internal_mft_metadata_file,
+	          file_io_handle,
+	          &error );
+
+	internal_mft_metadata_file->io_handle = io_handle;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_internal_mft_metadata_file_open_read(
+	          internal_mft_metadata_file,
+	          file_io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_internal_mft_metadata_file_get_volume_information_attribute(
+	          NULL,
+	          &attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_internal_mft_metadata_file_get_volume_information_attribute(
+	          internal_mft_metadata_file,
+	          NULL,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	file_system = internal_mft_metadata_file->file_system;
+	mft_entry   = internal_mft_metadata_file->volume_mft_entry;
+	internal_mft_metadata_file->volume_mft_entry = NULL;
+	internal_mft_metadata_file->file_system      = NULL;
+
+	result = libfsntfs_internal_mft_metadata_file_get_volume_information_attribute(
+	          internal_mft_metadata_file,
+	          &attribute,
+	          &error );
+
+	internal_mft_metadata_file->file_system      = file_system;
+	internal_mft_metadata_file->volume_mft_entry = mft_entry;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_internal_mft_metadata_file_get_volume_name_attribute(
+	          NULL,
+	          &attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_internal_mft_metadata_file_get_volume_name_attribute(
+	          internal_mft_metadata_file,
+	          NULL,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	file_system = internal_mft_metadata_file->file_system;
+	mft_entry   = internal_mft_metadata_file->volume_mft_entry;
+	internal_mft_metadata_file->volume_mft_entry = NULL;
+	internal_mft_metadata_file->file_system      = NULL;
+
+	result = libfsntfs_internal_mft_metadata_file_get_volume_name_attribute(
+	          internal_mft_metadata_file,
+	          &attribute,
+	          &error );
+
+	internal_mft_metadata_file->file_system      = file_system;
+	internal_mft_metadata_file->volume_mft_entry = mft_entry;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_metadata_file_get_volume_flags(
+	          mft_metadata_file,
+	          &value_16bit,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	volume_information_attribute = internal_mft_metadata_file->volume_information_attribute;
+	internal_mft_metadata_file->volume_information_attribute = NULL;
+
+	mft_entry = internal_mft_metadata_file->volume_mft_entry;
+	attribute_index = mft_entry->volume_information_attribute_index;
+	mft_entry->volume_information_attribute_index = 100;
+
+	result = libfsntfs_mft_metadata_file_get_volume_flags(
+	          mft_metadata_file,
+	          &value_16bit,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_metadata_file_get_volume_version(
+	          mft_metadata_file,
+	          &major_version,
+	          &minor_version,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	mft_entry->volume_information_attribute_index = -1;
+
+	result = libfsntfs_mft_metadata_file_get_volume_flags(
+	          mft_metadata_file,
+	          &value_16bit,
+	          &error );
+
+	mft_entry->volume_information_attribute_index = attribute_index;
+	internal_mft_metadata_file->volume_information_attribute = volume_information_attribute;
+
+	volume_information_attribute = NULL;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	volume_name_attribute = internal_mft_metadata_file->volume_name_attribute;
+	internal_mft_metadata_file->volume_name_attribute = NULL;
+
+	mft_entry = internal_mft_metadata_file->volume_mft_entry;
+	attribute_index = mft_entry->volume_name_attribute_index;
+	mft_entry->volume_name_attribute_index = 100;
+
+	result = libfsntfs_mft_metadata_file_get_utf8_volume_name_size(
+	          mft_metadata_file,
+	          &size,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_metadata_file_get_utf8_volume_name(
+	          mft_metadata_file,
+	          utf8_name,
+	          64,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_metadata_file_get_utf16_volume_name_size(
+	          mft_metadata_file,
+	          &size,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_metadata_file_get_utf16_volume_name(
+	          mft_metadata_file,
+	          utf16_name,
+	          64,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	mft_entry->volume_name_attribute_index = -1;
+
+	result = libfsntfs_mft_metadata_file_get_utf8_volume_name_size(
+	          mft_metadata_file,
+	          &size,
+	          &error );
+
+	mft_entry->volume_name_attribute_index = attribute_index;
+	internal_mft_metadata_file->volume_name_attribute = volume_name_attribute;
+
+	volume_name_attribute = NULL;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	file_entry = (libfsntfs_file_entry_t *) 0x12345678UL;
+
+	result = libfsntfs_mft_metadata_file_get_file_entry_by_index(
+	          mft_metadata_file,
+	          0,
+	          &file_entry,
+	          &error );
+
+	file_entry = NULL;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	io_handle = internal_mft_metadata_file->io_handle;
+	internal_mft_metadata_file->io_handle = NULL;
+
+	result = libfsntfs_mft_metadata_file_close(
+	          mft_metadata_file,
+	          &error );
+
+	internal_mft_metadata_file->io_handle = io_handle;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_metadata_file_free(
+	          &mft_metadata_file,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	memory_free(
+	 volume_data );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( mft_metadata_file != NULL )
+	{
+		/* Restore the values, so that they are freed
+		 */
+		if( handle != NULL )
+		{
+			internal_mft_metadata_file->file_io_handle = handle;
+		}
+		if( file_system != NULL )
+		{
+			internal_mft_metadata_file->file_system = file_system;
+		}
+		if( volume_information_attribute != NULL )
+		{
+			internal_mft_metadata_file->volume_information_attribute = volume_information_attribute;
+		}
+		if( volume_name_attribute != NULL )
+		{
+			internal_mft_metadata_file->volume_name_attribute = volume_name_attribute;
+		}
+		libfsntfs_mft_metadata_file_free(
+		 &mft_metadata_file,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( volume_data != NULL )
+	{
+		memory_free(
+		 volume_data );
+	}
+	return( 0 );
+}
+
+/* Tests opening and closing a mft metadata file with a failing file IO handle
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_mft_metadata_file_failing_file_io_handle(
+     void )
+{
+	libbfio_handle_t *file_io_handle                 = NULL;
+	libcerror_error_t *error                         = NULL;
+	libfsntfs_mft_metadata_file_t *mft_metadata_file = NULL;
+	uint8_t *volume_data                             = NULL;
+	int result                                       = 0;
+
+	volume_data = (uint8_t *) memory_allocate(
+	                           FSNTFS_TEST_FEATURE_VOLUME_SIZE );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "volume_data",
+	 volume_data );
+
+	result = fsntfs_test_build_synthetic_ntfs_volume_with_features(
+	          volume_data,
+	          FSNTFS_TEST_FEATURE_VOLUME_SIZE );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsntfs_test_open_failing_file_io_handle(
+	          &file_io_handle,
+	          &( volume_data[ FSNTFS_TEST_FEATURE_VOLUME_MFT_OFFSET ] ),
+	          FSNTFS_TEST_FEATURE_VOLUME_MFT_SIZE,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_close(
+	          file_io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = libfsntfs_mft_metadata_file_initialize(
+	          &mft_metadata_file,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	fsntfs_test_file_io_is_open_attempts_before_fail = 0;
+
+	result = libfsntfs_mft_metadata_file_open_file_io_handle(
+	          mft_metadata_file,
+	          file_io_handle,
+	          LIBFSNTFS_OPEN_READ,
+	          &error );
+
+	fsntfs_test_file_io_is_open_attempts_before_fail = -1;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	fsntfs_test_file_io_open_attempts_before_fail = 0;
+
+	result = libfsntfs_mft_metadata_file_open_file_io_handle(
+	          mft_metadata_file,
+	          file_io_handle,
+	          LIBFSNTFS_OPEN_READ,
+	          &error );
+
+	fsntfs_test_file_io_open_attempts_before_fail = -1;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_metadata_file_open_file_io_handle(
+	          mft_metadata_file,
+	          file_io_handle,
+	          LIBFSNTFS_OPEN_READ,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	fsntfs_test_file_io_close_attempts_before_fail = 0;
+
+	result = libfsntfs_mft_metadata_file_close(
+	          mft_metadata_file,
+	          &error );
+
+	fsntfs_test_file_io_close_attempts_before_fail = -1;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_metadata_file_free(
+	          &mft_metadata_file,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	memory_free(
+	 volume_data );
+
+	return( 1 );
+
+on_error:
+	fsntfs_test_file_io_is_open_attempts_before_fail = -1;
+	fsntfs_test_file_io_open_attempts_before_fail    = -1;
+	fsntfs_test_file_io_close_attempts_before_fail   = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( mft_metadata_file != NULL )
+	{
+		libfsntfs_mft_metadata_file_free(
+		 &mft_metadata_file,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( volume_data != NULL )
+	{
+		memory_free(
+		 volume_data );
 	}
 	return( 0 );
 }
@@ -2244,6 +3145,18 @@ int main(
 		 error );
 	}
 #endif /* !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 ) */
+
+#if defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT )
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_internal_mft_metadata_file_open_read",
+	 fsntfs_test_mft_metadata_file_invalid_internal_values );
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_mft_metadata_file_close",
+	 fsntfs_test_mft_metadata_file_failing_file_io_handle );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 
 	return( EXIT_SUCCESS );
 

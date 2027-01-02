@@ -1500,6 +1500,140 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libfsntfs_volume_header_read_data function with invalid values
+ * The first test case is valid, the others have a smaller data size or 1 or 2 values changed
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_volume_header_invalid_values(
+     void )
+{
+	struct
+	{
+		size_t data_size;
+		size_t value_offset[ 2 ];
+		int value_size[ 2 ];
+		uint64_t value[ 2 ];
+	}
+	test_cases[ 10 ] = {
+		{ 512, { 0, 0 }, { 0, 0 }, { 0x0, 0x0 } },
+		{ 512, { 13, 0 }, { 1, 0 }, { 0xf3, 0x0 } },
+		{ 512, { 13, 0 }, { 1, 0 }, { 0x3, 0x0 } },
+		{ 512, { 64, 0 }, { 1, 0 }, { 0x0, 0x0 } },
+		{ 512, { 64, 0 }, { 1, 0 }, { 0xc8, 0x0 } },
+		{ 512, { 64, 0 }, { 1, 0 }, { 0xff, 0x0 } },
+		{ 512, { 13, 64 }, { 1, 1 }, { 0xf4, 0x7f } },
+		{ 512, { 68, 0 }, { 1, 0 }, { 0x0, 0x0 } },
+		{ 512, { 68, 0 }, { 1, 0 }, { 0xc8, 0x0 } },
+		{ 512, { 68, 0 }, { 1, 0 }, { 0xff, 0x0 } } };
+
+	uint8_t base_data[ 512 ] = {
+		0xeb, 0x52, 0x90, 0x4e, 0x54, 0x46, 0x53, 0x20, 0x20, 0x20, 0x20, 0x00, 0x02, 0x08, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0xf8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0xf6, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+	uint8_t data[ 512 ];
+
+	libcerror_error_t *error = NULL;
+	libfsntfs_volume_header_t *volume_header = NULL;
+	size_t byte_index        = 0;
+	int result               = 0;
+	int test_number          = 0;
+	int value_index          = 0;
+
+	/* The boot signature
+	 */
+	base_data[ 510 ] = 0x55;
+	base_data[ 511 ] = 0xaa;
+
+	for( test_number = 0;
+	     test_number < 10;
+	     test_number++ )
+	{
+		for( byte_index = 0;
+		     byte_index < 512;
+		     byte_index++ )
+		{
+			data[ byte_index ] = base_data[ byte_index ];
+		}
+		for( value_index = 0;
+		     value_index < 2;
+		     value_index++ )
+		{
+			for( byte_index = 0;
+			     byte_index < (size_t) test_cases[ test_number ].value_size[ value_index ];
+			     byte_index++ )
+			{
+				data[ test_cases[ test_number ].value_offset[ value_index ] + byte_index ] = (uint8_t) ( test_cases[ test_number ].value[ value_index ] >> ( byte_index * 8 ) );
+			}
+		}
+		result = libfsntfs_volume_header_initialize(
+		          &volume_header,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_volume_header_read_data(
+		          volume_header,
+		          data,
+		          test_cases[ test_number ].data_size,
+		          &error );
+
+		if( test_number == 0 )
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			FSNTFS_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+		else
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		result = libfsntfs_volume_header_free(
+		          &volume_header,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume_header != NULL )
+	{
+		libfsntfs_volume_header_free(
+		 &volume_header,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 
 /* The main program
@@ -1631,6 +1765,10 @@ int main(
 	 error );
 
 #endif /* !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 ) */
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_volume_header_read_data",
+	 fsntfs_test_volume_header_invalid_values );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 

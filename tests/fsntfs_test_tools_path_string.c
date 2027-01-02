@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <memory.h>
+#include <system_string.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -1096,6 +1097,81 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the path string functions with invalid escaped values
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_tools_path_string_invalid_values(
+     void )
+{
+	libcerror_error_t *error = NULL;
+	system_character_t *path = NULL;
+	size_t path_size         = 0;
+	int result               = 0;
+
+	result = path_string_copy_to_file_entry_path(
+	          _SYSTEM_STRING( "\\x41" ),
+	          4,
+	          (system_character_t) '\\',
+	          &path,
+	          &path_size,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "path",
+	 path );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = path_string_copy_to_file_entry_path(
+	          _SYSTEM_STRING( "\\U00000041" ),
+	          10,
+	          (system_character_t) '\\',
+	          &path,
+	          &path_size,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "path",
+	 path );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( path != NULL )
+	{
+		memory_free(
+		 path );
+	}
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1110,6 +1186,10 @@ int main(
 {
 	FSNTFS_TEST_UNREFERENCED_PARAMETER( argc )
 	FSNTFS_TEST_UNREFERENCED_PARAMETER( argv )
+
+	FSNTFS_TEST_RUN(
+	 "path_string_copy_to_file_entry_path",
+	 fsntfs_test_tools_path_string_invalid_values );
 
 	FSNTFS_TEST_RUN(
 	 "path_string_copy_hexadecimal_to_integer_32_bit",

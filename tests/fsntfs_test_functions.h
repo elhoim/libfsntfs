@@ -68,6 +68,38 @@ int fsntfs_test_build_synthetic_ntfs_volume(
      uint8_t *volume_data,
      size_t volume_data_size );
 
+/* The size of the synthetic NTFS volume with additional features
+ */
+#define FSNTFS_TEST_FEATURE_VOLUME_SIZE		65536
+
+/* The offset and size of the $MFT of the synthetic NTFS volume with additional features
+ */
+#define FSNTFS_TEST_FEATURE_VOLUME_MFT_OFFSET	4096
+#define FSNTFS_TEST_FEATURE_VOLUME_MFT_SIZE	12288
+
+int fsntfs_test_build_synthetic_ntfs_volume_with_features(
+     uint8_t *volume_data,
+     size_t volume_data_size );
+
+void fsntfs_test_synthetic_ntfs_volume_use_regular_data(
+      uint8_t *volume_data );
+
+extern int fsntfs_test_file_io_open_attempts_before_fail;
+
+extern int fsntfs_test_file_io_read_attempts_before_fail;
+
+extern int fsntfs_test_file_io_seek_attempts_before_fail;
+
+extern int fsntfs_test_file_io_close_attempts_before_fail;
+
+extern int fsntfs_test_file_io_is_open_attempts_before_fail;
+
+int fsntfs_test_open_failing_file_io_handle(
+     libbfio_handle_t **file_io_handle,
+     uint8_t *data,
+     size_t data_size,
+     libcerror_error_t **error );
+
 #if defined( HAVE_MKSTEMP ) && defined( HAVE_UNLINK ) && !defined( HAVE_WIDE_SYSTEM_CHARACTER )
 
 int fsntfs_test_create_temp_file(

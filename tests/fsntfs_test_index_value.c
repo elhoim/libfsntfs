@@ -426,6 +426,281 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libfsntfs_index_value_read function with invalid values
+ * The first test case is valid, the others have a smaller data size or 1 or 2 values changed
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_index_value_invalid_values(
+     void )
+{
+	struct
+	{
+		size_t data_size;
+		size_t value_offset[ 2 ];
+		int value_size[ 2 ];
+		uint64_t value[ 2 ];
+	}
+	test_cases[ 7 ] = {
+		{ 32, { 0, 0 }, { 0, 0 }, { 0x0, 0x0 } },
+		{ 8, { 0, 0 }, { 0, 0 }, { 0x0, 0x0 } },
+		{ 32, { 8, 0 }, { 2, 0 }, { 0x8, 0x0 } },
+		{ 32, { 8, 0 }, { 2, 0 }, { 0x40, 0x0 } },
+		{ 32, { 10, 0 }, { 2, 0 }, { 0x20, 0x0 } },
+		{ 32, { 8, 0 }, { 2, 0 }, { 0x1c, 0x0 } },
+		{ 24, { 8, 10 }, { 2, 2 }, { 0x18, 0x10 } } };
+
+	uint8_t base_data[ 32 ] = {
+		0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x20, 0x00, 0x08, 0x00, 0x01, 0x00, 0x00, 0x00,
+		0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+	uint8_t data[ 32 ];
+
+	libcerror_error_t *error = NULL;
+	libfsntfs_index_value_t *index_value = NULL;
+	int index_value_entry    = 0;
+	size_t byte_index        = 0;
+	int result               = 0;
+	int test_number          = 0;
+	int value_index          = 0;
+
+	for( test_number = 0;
+	     test_number < 7;
+	     test_number++ )
+	{
+		for( byte_index = 0;
+		     byte_index < 32;
+		     byte_index++ )
+		{
+			data[ byte_index ] = base_data[ byte_index ];
+		}
+		for( value_index = 0;
+		     value_index < 2;
+		     value_index++ )
+		{
+			for( byte_index = 0;
+			     byte_index < (size_t) test_cases[ test_number ].value_size[ value_index ];
+			     byte_index++ )
+			{
+				data[ test_cases[ test_number ].value_offset[ value_index ] + byte_index ] = (uint8_t) ( test_cases[ test_number ].value[ value_index ] >> ( byte_index * 8 ) );
+			}
+		}
+		result = libfsntfs_index_value_initialize(
+		          &index_value,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = (int) libfsntfs_index_value_read(
+		          index_value,
+		          0,
+		          &index_value_entry,
+		          data,
+		          test_cases[ test_number ].data_size,
+		          0,
+		          &error );
+
+		if( test_number == 0 )
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 32 );
+
+			FSNTFS_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+		else
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		result = libfsntfs_index_value_free(
+		          &index_value,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( index_value != NULL )
+	{
+		libfsntfs_index_value_free(
+		 &index_value,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the libfsntfs_index_value_read function with invalid arguments
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_index_value_read_invalid_arguments(
+     void )
+{
+	uint8_t data[ 32 ] = { 0 };
+
+	libcerror_error_t *error             = NULL;
+	libfsntfs_index_value_t *index_value = NULL;
+	int index_value_entry                = 0;
+	int result                           = 0;
+
+	result = libfsntfs_index_value_initialize(
+	          &index_value,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = (int) libfsntfs_index_value_read(
+	          index_value,
+	          0,
+	          NULL,
+	          data,
+	          32,
+	          0,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = (int) libfsntfs_index_value_read(
+	          index_value,
+	          0,
+	          &index_value_entry,
+	          data,
+	          32,
+	          (size_t) SSIZE_MAX + 1,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = (int) libfsntfs_index_value_read(
+	          index_value,
+	          0,
+	          &index_value_entry,
+	          data,
+	          32,
+	          32,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = (int) libfsntfs_index_value_read(
+	          index_value,
+	          0,
+	          &index_value_entry,
+	          data,
+	          32,
+	          24,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_index_value_initialize(
+	          &index_value,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_index_value_free(
+	          &index_value,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( index_value != NULL )
+	{
+		libfsntfs_index_value_free(
+		 &index_value,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 
 /* The main program
@@ -456,6 +731,14 @@ int main(
 	FSNTFS_TEST_RUN(
 	 "libfsntfs_index_value_read",
 	 fsntfs_test_index_value_read );
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_index_value_read",
+	 fsntfs_test_index_value_invalid_values );
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_index_value_read",
+	 fsntfs_test_index_value_read_invalid_arguments );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 

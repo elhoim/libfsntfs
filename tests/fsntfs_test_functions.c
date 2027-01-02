@@ -44,10 +44,12 @@
 #include <unistd.h>
 #endif
 
+#include "fsntfs_test_functions.h"
 #include "fsntfs_test_libbfio.h"
 #include "fsntfs_test_libcerror.h"
 #include "fsntfs_test_libclocale.h"
 #include "fsntfs_test_libuna.h"
+#include "fsntfs_test_unused.h"
 
 /* Retrieves source as a narrow string
  * Returns 1 if successful or -1 on error
@@ -1830,6 +1832,1270 @@ int fsntfs_test_build_synthetic_ntfs_volume(
 	 0x0001,
 	 attr_offset );
 
+	return( 1 );
+}
+
+/* Helper to write a non-resident attribute with the specified data runs
+ * Returns the aligned attribute size
+ */
+static size_t fsntfs_test_write_data_runs_attribute(
+               uint8_t *buffer,
+               uint32_t attribute_type,
+               uint16_t attribute_id,
+               const char *name_ascii,
+               size_t name_length,
+               uint16_t data_flags,
+               uint64_t number_of_clusters,
+               uint64_t data_size,
+               const uint8_t *data_runs,
+               size_t data_runs_size )
+{
+	size_t attribute_size   = 0;
+	size_t data_runs_offset = 0;
+	size_t name_offset      = 64;
+
+	if( ( data_flags & 0x00ff ) != 0 )
+	{
+		name_offset = 72;
+	}
+	data_runs_offset = name_offset + ( name_length * 2 );
+	attribute_size   = ( data_runs_offset + data_runs_size + 7 ) & ~( (size_t) 7 );
+
+	if( memory_set(
+	     buffer,
+	     0,
+	     attribute_size ) == NULL )
+	{
+		return( 0 );
+	}
+	byte_stream_copy_from_uint32_little_endian(
+	 &( buffer[ 0 ] ),
+	 attribute_type );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( buffer[ 4 ] ),
+	 (uint32_t) attribute_size );
+	buffer[ 8 ] = 1;
+	buffer[ 9 ] = (uint8_t) name_length;
+	byte_stream_copy_from_uint16_little_endian(
+	 &( buffer[ 10 ] ),
+	 (uint16_t) name_offset );
+	byte_stream_copy_from_uint16_little_endian(
+	 &( buffer[ 12 ] ),
+	 data_flags );
+	byte_stream_copy_from_uint16_little_endian(
+	 &( buffer[ 14 ] ),
+	 attribute_id );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( buffer[ 24 ] ),
+	 number_of_clusters - 1 );
+	byte_stream_copy_from_uint16_little_endian(
+	 &( buffer[ 32 ] ),
+	 (uint16_t) data_runs_offset );
+
+	if( ( data_flags & 0x00ff ) != 0 )
+	{
+		buffer[ 34 ] = 4;
+
+		byte_stream_copy_from_uint64_little_endian(
+		 &( buffer[ 64 ] ),
+		 (uint64_t) 4096 );
+	}
+	byte_stream_copy_from_uint64_little_endian(
+	 &( buffer[ 40 ] ),
+	 number_of_clusters * 4096 );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( buffer[ 48 ] ),
+	 data_size );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( buffer[ 56 ] ),
+	 data_size );
+
+	fsntfs_test_write_utf16le(
+	 &( buffer[ name_offset ] ),
+	 name_ascii,
+	 name_length );
+
+	if( memory_copy(
+	     &( buffer[ data_runs_offset ] ),
+	     data_runs,
+	     data_runs_size ) == NULL )
+	{
+		return( 0 );
+	}
+	return( attribute_size );
+}
+
+/* Helper to write the $STANDARD_INFORMATION and $FILE_NAME attributes of a MFT entry
+ * Returns the offset of the next attribute
+ */
+static size_t fsntfs_test_write_entry_start(
+               uint8_t *entry_data,
+               uint64_t parent_file_reference,
+               uint32_t file_attribute_flags,
+               uint32_t security_descriptor_identifier,
+               const char *name_ascii,
+               size_t name_length )
+{
+	uint8_t file_name_data[ 128 ];
+	uint8_t standard_information_data[ 72 ];
+
+	size_t attribute_offset = 56;
+	size_t value_size       = 0;
+	int value_index         = 0;
+
+	if( memory_set(
+	     entry_data,
+	     0,
+	     1024 ) == NULL )
+	{
+		return( 0 );
+	}
+	if( memory_set(
+	     standard_information_data,
+	     0,
+	     72 ) == NULL )
+	{
+		return( 0 );
+	}
+	for( value_index = 0;
+	     value_index < 4;
+	     value_index++ )
+	{
+		byte_stream_copy_from_uint64_little_endian(
+		 &( standard_information_data[ value_index * 8 ] ),
+		 (uint64_t) 0x01d08edc0cbccaadULL );
+	}
+	byte_stream_copy_from_uint32_little_endian(
+	 &( standard_information_data[ 32 ] ),
+	 file_attribute_flags );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( standard_information_data[ 52 ] ),
+	 security_descriptor_identifier );
+
+	attribute_offset += fsntfs_test_write_resident_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x10,
+	                     0,
+	                     NULL,
+	                     0,
+	                     standard_information_data,
+	                     72 );
+
+	value_size = fsntfs_test_write_file_name_value(
+	              file_name_data,
+	              parent_file_reference,
+	              0,
+	              file_attribute_flags,
+	              name_ascii,
+	              name_length );
+
+	attribute_offset += fsntfs_test_write_resident_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x30,
+	                     1,
+	                     NULL,
+	                     0,
+	                     file_name_data,
+	                     value_size );
+
+	return( attribute_offset );
+}
+
+/* Helper to write the last index value and the node header of an index node
+ * The node header starts at node_data and the values at offset values_offset of node_data
+ * Returns the size of the node
+ */
+static size_t fsntfs_test_finalize_index_node(
+               uint8_t *node_data,
+               size_t values_offset,
+               size_t data_offset,
+               int sub_node_vcn )
+{
+	uint32_t value_flags = 2;
+	uint16_t value_size  = 16;
+
+	if( sub_node_vcn >= 0 )
+	{
+		value_size   = 24;
+		value_flags |= 1;
+
+		byte_stream_copy_from_uint64_little_endian(
+		 &( node_data[ data_offset + 16 ] ),
+		 (uint64_t) sub_node_vcn );
+
+		byte_stream_copy_from_uint32_little_endian(
+		 &( node_data[ 12 ] ),
+		 1 );
+	}
+	byte_stream_copy_from_uint16_little_endian(
+	 &( node_data[ data_offset + 8 ] ),
+	 value_size );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( node_data[ data_offset + 12 ] ),
+	 value_flags );
+
+	data_offset += value_size;
+
+	byte_stream_copy_from_uint32_little_endian(
+	 &( node_data[ 0 ] ),
+	 (uint32_t) values_offset );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( node_data[ 4 ] ),
+	 (uint32_t) data_offset );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( node_data[ 8 ] ),
+	 (uint32_t) data_offset );
+
+	return( data_offset );
+}
+
+/* Helper to write the header of an index root
+ */
+static void fsntfs_test_write_index_root_header(
+             uint8_t *index_root_data,
+             uint32_t attribute_type,
+             uint32_t collation_type )
+{
+	byte_stream_copy_from_uint32_little_endian(
+	 &( index_root_data[ 0 ] ),
+	 attribute_type );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( index_root_data[ 4 ] ),
+	 collation_type );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( index_root_data[ 8 ] ),
+	 4096 );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( index_root_data[ 12 ] ),
+	 1 );
+}
+
+/* Helper to write the header and fix-up values of an index entry (INDX) of a single cluster
+ */
+static void fsntfs_test_finalize_index_entry(
+             uint8_t *index_entry_data,
+             uint64_t vcn )
+{
+	size_t sector_offset = 0;
+	int sector_index     = 0;
+
+	index_entry_data[ 0 ] = 'I';
+	index_entry_data[ 1 ] = 'N';
+	index_entry_data[ 2 ] = 'D';
+	index_entry_data[ 3 ] = 'X';
+
+	byte_stream_copy_from_uint16_little_endian(
+	 &( index_entry_data[ 4 ] ),
+	 40 );
+	byte_stream_copy_from_uint16_little_endian(
+	 &( index_entry_data[ 6 ] ),
+	 9 );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( index_entry_data[ 16 ] ),
+	 vcn );
+	byte_stream_copy_from_uint16_little_endian(
+	 &( index_entry_data[ 40 ] ),
+	 0x0001 );
+
+	for( sector_index = 0;
+	     sector_index < 8;
+	     sector_index++ )
+	{
+		sector_offset = (size_t) ( sector_index * 512 ) + 510;
+
+		index_entry_data[ 42 + ( sector_index * 2 ) ] = index_entry_data[ sector_offset ];
+		index_entry_data[ 43 + ( sector_index * 2 ) ] = index_entry_data[ sector_offset + 1 ];
+
+		byte_stream_copy_from_uint16_little_endian(
+		 &( index_entry_data[ sector_offset ] ),
+		 0x0001 );
+	}
+}
+
+/* Helper to write a $SII index value
+ * Returns the value size
+ */
+static size_t fsntfs_test_write_sii_index_value(
+               uint8_t *buffer,
+               uint32_t identifier,
+               uint64_t data_offset,
+               int sub_node_vcn )
+{
+	uint16_t value_size = 40;
+
+	if( sub_node_vcn >= 0 )
+	{
+		value_size = 48;
+
+		byte_stream_copy_from_uint32_little_endian(
+		 &( buffer[ 12 ] ),
+		 1 );
+		byte_stream_copy_from_uint64_little_endian(
+		 &( buffer[ 40 ] ),
+		 (uint64_t) sub_node_vcn );
+	}
+	byte_stream_copy_from_uint16_little_endian(
+	 &( buffer[ 8 ] ),
+	 value_size );
+	byte_stream_copy_from_uint16_little_endian(
+	 &( buffer[ 10 ] ),
+	 4 );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( buffer[ 16 ] ),
+	 identifier );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( buffer[ 20 ] ),
+	 0x11223344UL );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( buffer[ 24 ] ),
+	 identifier );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( buffer[ 28 ] ),
+	 data_offset );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( buffer[ 36 ] ),
+	 120 );
+
+	return( value_size );
+}
+
+/* Helper to write an attribute list entry
+ */
+static void fsntfs_test_write_attribute_list_entry(
+             uint8_t *buffer,
+             uint32_t attribute_type,
+             uint64_t file_reference,
+             uint16_t attribute_id )
+{
+	byte_stream_copy_from_uint32_little_endian(
+	 &( buffer[ 0 ] ),
+	 attribute_type );
+	byte_stream_copy_from_uint16_little_endian(
+	 &( buffer[ 4 ] ),
+	 32 );
+	buffer[ 7 ] = 26;
+
+	byte_stream_copy_from_uint64_little_endian(
+	 &( buffer[ 16 ] ),
+	 file_reference );
+	byte_stream_copy_from_uint16_little_endian(
+	 &( buffer[ 24 ] ),
+	 attribute_id );
+}
+
+/* Builds a 64 KiB synthetic NTFS volume with additional features
+ *
+ * MFT entry 1: extension record of MFT entry 4 with the "extra" data stream
+ * MFT entry 2: "comp.bin", LZNT1 compressed data of 4096 x 'A'
+ * MFT entry 3: "child.txt", which also has the volume name and information attributes
+ * MFT entry 4: "list.bin", with an attribute list, security descriptor, object identifier
+ *              and transactional data attributes
+ * MFT entry 5: root directory, which also contains "wof.bin"
+ * MFT entry 9: $Secure with a $SII index sub node that contains identifier 257
+ * MFT entry 10: "sub" directory with an index sub node that contains "child.txt"
+ * MFT entry 11: "wof.bin", Windows Overlay Filter compressed data of 6000 bytes
+ *
+ * Returns 1 if successful or -1 on error
+ */
+int fsntfs_test_build_synthetic_ntfs_volume_with_features(
+     uint8_t *volume_data,
+     size_t volume_data_size )
+{
+	uint8_t object_identifier[ 64 ] = {
+		0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f };
+
+	uint8_t wof_reparse_data[ 24 ] = {
+		0x17, 0x00, 0x00, 0x80, 0x10, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
+		0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+	uint8_t attribute_list_data[ 160 ];
+	uint8_t index_root_data[ 768 ];
+	uint8_t compressed_data_runs[ 7 ] = { 0x11, 0x01, 0x07, 0x01, 0x0f, 0x00, 0x00 };
+	uint8_t data_runs[ 4 ] = { 0x11, 0x01, 0x00, 0x00 };
+	uint8_t sparse_data_runs[ 3 ] = { 0x01, 0x02, 0x00 };
+	uint8_t transactional_data[ 56 ] = { 0 };
+
+	uint8_t *entry_data     = NULL;
+	size_t attribute_offset = 0;
+	size_t data_offset      = 0;
+	size_t data_index       = 0;
+	uint64_t root_reference = ( (uint64_t) 1 << 48 ) | 5;
+
+	if( ( volume_data == NULL )
+	 || ( volume_data_size < FSNTFS_TEST_FEATURE_VOLUME_SIZE ) )
+	{
+		return( -1 );
+	}
+	if( memory_set(
+	     volume_data,
+	     0,
+	     volume_data_size ) == NULL )
+	{
+		return( -1 );
+	}
+	if( fsntfs_test_build_synthetic_ntfs_volume(
+	     volume_data,
+	     32768 ) != 1 )
+	{
+		return( -1 );
+	}
+	byte_stream_copy_from_uint64_little_endian(
+	 &( volume_data[ 40 ] ),
+	 (uint64_t) 128 );
+
+	/* MFT entry 2: "comp.bin", cluster 7 contains the compressed data
+	 */
+	entry_data       = &( volume_data[ 4096 + ( 2 * 1024 ) ] );
+	attribute_offset = fsntfs_test_write_entry_start(
+	                    entry_data,
+	                    root_reference,
+	                    0x00000820UL,
+	                    257,
+	                    "comp.bin",
+	                    8 );
+	attribute_offset += fsntfs_test_write_data_runs_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x80,
+	                     2,
+	                     "",
+	                     0,
+	                     0x0001,
+	                     16,
+	                     4096,
+	                     compressed_data_runs,
+	                     7 );
+	fsntfs_test_finalize_mft_entry(
+	 entry_data,
+	 2,
+	 0x0001,
+	 attribute_offset );
+
+	/* LZNT1 compressed chunk: literal 'A' followed by a copy of 4095 bytes
+	 */
+	data_offset = 7 * 4096;
+
+	volume_data[ data_offset ]     = 0x03;
+	volume_data[ data_offset + 1 ] = 0xb0;
+	volume_data[ data_offset + 2 ] = 0x02;
+	volume_data[ data_offset + 3 ] = 'A';
+	volume_data[ data_offset + 4 ] = 0xfc;
+	volume_data[ data_offset + 5 ] = 0x0f;
+
+	/* MFT entry 11: "wof.bin", the chunks of the WofCompressedData stream are stored uncompressed
+	 * in clusters 8 and 9
+	 */
+	entry_data       = &( volume_data[ 4096 + ( 11 * 1024 ) ] );
+	attribute_offset = fsntfs_test_write_entry_start(
+	                    entry_data,
+	                    root_reference,
+	                    0x00000620UL,
+	                    256,
+	                    "wof.bin",
+	                    7 );
+	attribute_offset += fsntfs_test_write_data_runs_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x80,
+	                     2,
+	                     "",
+	                     0,
+	                     0x8000,
+	                     2,
+	                     6000,
+	                     sparse_data_runs,
+	                     3 );
+	data_runs[ 1 ] = 2;
+	data_runs[ 2 ] = 8;
+
+	attribute_offset += fsntfs_test_write_data_runs_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x80,
+	                     3,
+	                     "WofCompressedData",
+	                     17,
+	                     0,
+	                     2,
+	                     6004,
+	                     data_runs,
+	                     4 );
+	attribute_offset += fsntfs_test_write_resident_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0xc0,
+	                     4,
+	                     NULL,
+	                     0,
+	                     wof_reparse_data,
+	                     24 );
+	fsntfs_test_finalize_mft_entry(
+	 entry_data,
+	 11,
+	 0x0001,
+	 attribute_offset );
+
+	data_offset = 8 * 4096;
+
+	byte_stream_copy_from_uint32_little_endian(
+	 &( volume_data[ data_offset ] ),
+	 4096 );
+
+	for( data_index = 0;
+	     data_index < 6000;
+	     data_index++ )
+	{
+		volume_data[ data_offset + 4 + data_index ] = (uint8_t) ( data_index % 251 );
+	}
+
+	/* MFT entry 1: extension record of MFT entry 4
+	 */
+	entry_data = &( volume_data[ 4096 + ( 1 * 1024 ) ] );
+
+	if( memory_set(
+	     entry_data,
+	     0,
+	     1024 ) == NULL )
+	{
+		return( -1 );
+	}
+	attribute_offset  = 56;
+	attribute_offset += fsntfs_test_write_resident_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x80,
+	                     6,
+	                     "extra",
+	                     5,
+	                     (const uint8_t *) "extension",
+	                     9 );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( entry_data[ 32 ] ),
+	 ( (uint64_t) 1 << 48 ) | 4 );
+
+	fsntfs_test_finalize_mft_entry(
+	 entry_data,
+	 1,
+	 0x0001,
+	 attribute_offset );
+
+	/* MFT entry 4: "list.bin"
+	 */
+	entry_data       = &( volume_data[ 4096 + ( 4 * 1024 ) ] );
+	attribute_offset = fsntfs_test_write_entry_start(
+	                    entry_data,
+	                    root_reference,
+	                    0x00000020UL,
+	                    0,
+	                    "list.bin",
+	                    8 );
+
+	if( memory_set(
+	     attribute_list_data,
+	     0,
+	     sizeof( attribute_list_data ) ) == NULL )
+	{
+		return( -1 );
+	}
+	fsntfs_test_write_attribute_list_entry(
+	 &( attribute_list_data[ 0 ] ),
+	 0x10,
+	 ( (uint64_t) 1 << 48 ) | 4,
+	 0 );
+	fsntfs_test_write_attribute_list_entry(
+	 &( attribute_list_data[ 32 ] ),
+	 0x30,
+	 ( (uint64_t) 1 << 48 ) | 4,
+	 1 );
+	fsntfs_test_write_attribute_list_entry(
+	 &( attribute_list_data[ 64 ] ),
+	 0x80,
+	 ( (uint64_t) 1 << 48 ) | 1,
+	 6 );
+
+	attribute_offset += fsntfs_test_write_resident_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x20,
+	                     2,
+	                     NULL,
+	                     0,
+	                     attribute_list_data,
+	                     96 );
+	attribute_offset += fsntfs_test_write_resident_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x40,
+	                     3,
+	                     NULL,
+	                     0,
+	                     object_identifier,
+	                     64 );
+	/* The security descriptor is a copy of the one in the $SDS stream
+	 */
+	attribute_offset += fsntfs_test_write_resident_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x50,
+	                     4,
+	                     NULL,
+	                     0,
+	                     &( volume_data[ 16404 ] ),
+	                     100 );
+	attribute_offset += fsntfs_test_write_resident_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x100,
+	                     5,
+	                     "$TXF_DATA",
+	                     9,
+	                     transactional_data,
+	                     56 );
+	fsntfs_test_finalize_mft_entry(
+	 entry_data,
+	 4,
+	 0x0001,
+	 attribute_offset );
+
+	/* MFT entry 5: root directory
+	 */
+	entry_data       = &( volume_data[ 4096 + ( 5 * 1024 ) ] );
+	attribute_offset = fsntfs_test_write_entry_start(
+	                    entry_data,
+	                    root_reference,
+	                    0x10000006UL,
+	                    256,
+	                    ".",
+	                    1 );
+
+	if( memory_set(
+	     index_root_data,
+	     0,
+	     sizeof( index_root_data ) ) == NULL )
+	{
+		return( -1 );
+	}
+	fsntfs_test_write_index_root_header(
+	 index_root_data,
+	 0x30,
+	 1 );
+
+	data_offset  = 32;
+	data_offset += fsntfs_test_write_i30_index_value(
+	                &( index_root_data[ data_offset ] ),
+	                ( (uint64_t) 1 << 48 ) | 7,
+	                root_reference,
+	                0,
+	                0x10000010UL,
+	                "$Extend",
+	                7 );
+	data_offset += fsntfs_test_write_i30_index_value(
+	                &( index_root_data[ data_offset ] ),
+	                ( (uint64_t) 1 << 48 ) | 2,
+	                root_reference,
+	                4096,
+	                0x00000820UL,
+	                "comp.bin",
+	                8 );
+	data_offset += fsntfs_test_write_i30_index_value(
+	                &( index_root_data[ data_offset ] ),
+	                ( (uint64_t) 1 << 48 ) | 4,
+	                root_reference,
+	                0,
+	                0x00000020UL,
+	                "list.bin",
+	                8 );
+	data_offset += fsntfs_test_write_i30_index_value(
+	                &( index_root_data[ data_offset ] ),
+	                ( (uint64_t) 1 << 48 ) | 10,
+	                root_reference,
+	                0,
+	                0x10000010UL,
+	                "sub",
+	                3 );
+	data_offset += fsntfs_test_write_i30_index_value(
+	                &( index_root_data[ data_offset ] ),
+	                ( (uint64_t) 1 << 48 ) | 11,
+	                root_reference,
+	                6000,
+	                0x00000620UL,
+	                "wof.bin",
+	                7 );
+	data_offset = 16 + fsntfs_test_finalize_index_node(
+	                    &( index_root_data[ 16 ] ),
+	                    16,
+	                    data_offset - 16,
+	                    -1 );
+
+	attribute_offset += fsntfs_test_write_resident_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x90,
+	                     2,
+	                     "$I30",
+	                     4,
+	                     index_root_data,
+	                     data_offset );
+	fsntfs_test_finalize_mft_entry(
+	 entry_data,
+	 5,
+	 0x0003,
+	 attribute_offset );
+
+	/* MFT entry 10: "sub" directory, the index sub node is stored in cluster 10
+	 */
+	entry_data       = &( volume_data[ 4096 + ( 10 * 1024 ) ] );
+	attribute_offset = fsntfs_test_write_entry_start(
+	                    entry_data,
+	                    root_reference,
+	                    0x10000010UL,
+	                    256,
+	                    "sub",
+	                    3 );
+
+	if( memory_set(
+	     index_root_data,
+	     0,
+	     sizeof( index_root_data ) ) == NULL )
+	{
+		return( -1 );
+	}
+	fsntfs_test_write_index_root_header(
+	 index_root_data,
+	 0x30,
+	 1 );
+
+	data_offset = 16 + fsntfs_test_finalize_index_node(
+	                    &( index_root_data[ 16 ] ),
+	                    16,
+	                    16,
+	                    0 );
+
+	attribute_offset += fsntfs_test_write_resident_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x90,
+	                     2,
+	                     "$I30",
+	                     4,
+	                     index_root_data,
+	                     data_offset );
+	data_runs[ 1 ] = 1;
+	data_runs[ 2 ] = 10;
+
+	attribute_offset += fsntfs_test_write_data_runs_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0xa0,
+	                     3,
+	                     "$I30",
+	                     4,
+	                     0,
+	                     1,
+	                     4096,
+	                     data_runs,
+	                     4 );
+	attribute_offset += fsntfs_test_write_resident_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0xb0,
+	                     4,
+	                     "$I30",
+	                     4,
+	                     (const uint8_t *) "\x01\x00\x00\x00\x00\x00\x00\x00",
+	                     8 );
+	fsntfs_test_finalize_mft_entry(
+	 entry_data,
+	 10,
+	 0x0003,
+	 attribute_offset );
+
+	entry_data  = &( volume_data[ 10 * 4096 ] );
+	data_offset = 88;
+
+	data_offset += fsntfs_test_write_i30_index_value(
+	                &( entry_data[ data_offset ] ),
+	                ( (uint64_t) 1 << 48 ) | 3,
+	                ( (uint64_t) 1 << 48 ) | 10,
+	                11,
+	                0x00000020UL,
+	                "child.txt",
+	                9 );
+	fsntfs_test_finalize_index_node(
+	 &( entry_data[ 24 ] ),
+	 64,
+	 data_offset - 24,
+	 -1 );
+	fsntfs_test_finalize_index_entry(
+	 entry_data,
+	 0 );
+
+	/* MFT entry 9: $Secure, the $SII sub node is stored in cluster 11
+	 */
+	entry_data       = &( volume_data[ 4096 + ( 9 * 1024 ) ] );
+	attribute_offset = fsntfs_test_write_entry_start(
+	                    entry_data,
+	                    root_reference,
+	                    0x00000006UL,
+	                    256,
+	                    "$Secure",
+	                    7 );
+	data_runs[ 2 ] = 4;
+
+	attribute_offset += fsntfs_test_write_data_runs_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x80,
+	                     2,
+	                     "$SDS",
+	                     4,
+	                     0,
+	                     1,
+	                     4096,
+	                     data_runs,
+	                     4 );
+
+	if( memory_set(
+	     index_root_data,
+	     0,
+	     sizeof( index_root_data ) ) == NULL )
+	{
+		return( -1 );
+	}
+	fsntfs_test_write_index_root_header(
+	 index_root_data,
+	 0,
+	 16 );
+
+	data_offset  = 32;
+	data_offset += fsntfs_test_write_sii_index_value(
+	                &( index_root_data[ data_offset ] ),
+	                256,
+	                0,
+	                -1 );
+	data_offset = 16 + fsntfs_test_finalize_index_node(
+	                    &( index_root_data[ 16 ] ),
+	                    16,
+	                    data_offset - 16,
+	                    0 );
+
+	attribute_offset += fsntfs_test_write_resident_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x90,
+	                     3,
+	                     "$SII",
+	                     4,
+	                     index_root_data,
+	                     data_offset );
+	data_runs[ 2 ] = 11;
+
+	attribute_offset += fsntfs_test_write_data_runs_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0xa0,
+	                     4,
+	                     "$SII",
+	                     4,
+	                     0,
+	                     1,
+	                     4096,
+	                     data_runs,
+	                     4 );
+	attribute_offset += fsntfs_test_write_resident_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0xb0,
+	                     5,
+	                     "$SII",
+	                     4,
+	                     (const uint8_t *) "\x01\x00\x00\x00\x00\x00\x00\x00",
+	                     8 );
+	fsntfs_test_finalize_mft_entry(
+	 entry_data,
+	 9,
+	 0x0001,
+	 attribute_offset );
+
+	entry_data  = &( volume_data[ 11 * 4096 ] );
+	data_offset = 88;
+
+	data_offset += fsntfs_test_write_sii_index_value(
+	                &( entry_data[ data_offset ] ),
+	                257,
+	                128,
+	                -1 );
+	fsntfs_test_finalize_index_node(
+	 &( entry_data[ 24 ] ),
+	 64,
+	 data_offset - 24,
+	 -1 );
+	fsntfs_test_finalize_index_entry(
+	 entry_data,
+	 0 );
+
+	/* Second security descriptor in the $SDS stream
+	 */
+	if( memory_copy(
+	     &( volume_data[ 16384 + 128 ] ),
+	     &( volume_data[ 16384 ] ),
+	     120 ) == NULL )
+	{
+		return( -1 );
+	}
+	byte_stream_copy_from_uint32_little_endian(
+	 &( volume_data[ 16384 + 132 ] ),
+	 257 );
+	byte_stream_copy_from_uint64_little_endian(
+	 &( volume_data[ 16384 + 136 ] ),
+	 (uint64_t) 128 );
+
+	/* MFT entry 3: "child.txt" in "sub"
+	 */
+	entry_data       = &( volume_data[ 4096 + ( 3 * 1024 ) ] );
+	attribute_offset = fsntfs_test_write_entry_start(
+	                    entry_data,
+	                    ( (uint64_t) 1 << 48 ) | 10,
+	                    0x00000020UL,
+	                    256,
+	                    "child.txt",
+	                    9 );
+	attribute_offset += fsntfs_test_write_resident_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x60,
+	                     2,
+	                     NULL,
+	                     0,
+	                     (const uint8_t *) "T\0e\0s\0t\0V\0o\0l\0",
+	                     14 );
+	attribute_offset += fsntfs_test_write_resident_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x70,
+	                     3,
+	                     NULL,
+	                     0,
+	                     (const uint8_t *) "\0\0\0\0\0\0\0\0\x03\x01\x01\0",
+	                     12 );
+	attribute_offset += fsntfs_test_write_resident_attribute(
+	                     &( entry_data[ attribute_offset ] ),
+	                     0x80,
+	                     4,
+	                     NULL,
+	                     0,
+	                     (const uint8_t *) "Hello NTFS!",
+	                     11 );
+	fsntfs_test_finalize_mft_entry(
+	 entry_data,
+	 3,
+	 0x0001,
+	 attribute_offset );
+
+	return( 1 );
+}
+
+/* Renames the "WofCompressedData" stream of "wof.bin" to "XofCompressedData",
+ * so that "wof.bin" is read as regular data
+ */
+void fsntfs_test_synthetic_ntfs_volume_use_regular_data(
+      uint8_t *volume_data )
+{
+	size_t data_offset      = 0;
+	size_t mft_entry_offset = FSNTFS_TEST_FEATURE_VOLUME_MFT_OFFSET + ( 11 * 1024 );
+
+	for( data_offset = mft_entry_offset;
+	     data_offset < mft_entry_offset + 1022;
+	     data_offset++ )
+	{
+		if( ( volume_data[ data_offset ] == 'W' )
+		 && ( volume_data[ data_offset + 2 ] == 'o' ) )
+		{
+			volume_data[ data_offset ] = 'X';
+		}
+	}
+}
+
+/* The number of calls of a file IO function before it fails once, where -1 represents that it does not fail
+ */
+int fsntfs_test_file_io_open_attempts_before_fail    = -1;
+int fsntfs_test_file_io_read_attempts_before_fail    = -1;
+int fsntfs_test_file_io_seek_attempts_before_fail    = -1;
+int fsntfs_test_file_io_close_attempts_before_fail   = -1;
+int fsntfs_test_file_io_is_open_attempts_before_fail = -1;
+
+typedef struct fsntfs_test_file_io_handle fsntfs_test_file_io_handle_t;
+
+struct fsntfs_test_file_io_handle
+{
+	/* The data
+	 */
+	const uint8_t *data;
+
+	/* The data size
+	 */
+	size_t data_size;
+
+	/* The current offset
+	 */
+	off64_t offset;
+
+	/* Value to indicate the handle is open
+	 */
+	int is_open;
+};
+
+/* Determines if a file IO function should fail
+ * Returns 1 if the function should fail or 0 if not
+ */
+static int fsntfs_test_file_io_attempt_fails(
+            int *attempts_before_fail )
+{
+	if( *attempts_before_fail == 0 )
+	{
+		*attempts_before_fail = -1;
+
+		return( 1 );
+	}
+	else if( *attempts_before_fail > 0 )
+	{
+		*attempts_before_fail -= 1;
+	}
+	return( 0 );
+}
+
+/* Frees a failing file IO handle
+ * Returns 1 if successful or -1 on error
+ */
+static int fsntfs_test_file_io_free(
+            intptr_t **io_handle,
+            libcerror_error_t **error FSNTFS_TEST_ATTRIBUTE_UNUSED )
+{
+	FSNTFS_TEST_UNREFERENCED_PARAMETER( error )
+
+	memory_free(
+	 *io_handle );
+
+	*io_handle = NULL;
+
+	return( 1 );
+}
+
+/* Opens a failing file IO handle
+ * Returns 1 if successful or -1 on error
+ */
+static int fsntfs_test_file_io_open(
+            intptr_t *io_handle,
+            int access_flags FSNTFS_TEST_ATTRIBUTE_UNUSED,
+            libcerror_error_t **error )
+{
+	FSNTFS_TEST_UNREFERENCED_PARAMETER( access_flags )
+
+	if( fsntfs_test_file_io_attempt_fails(
+	     &fsntfs_test_file_io_open_attempts_before_fail ) != 0 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_OPEN_FAILED,
+		 "fsntfs_test_file_io_open: unable to open." );
+
+		return( -1 );
+	}
+	( (fsntfs_test_file_io_handle_t *) io_handle )->is_open = 1;
+
+	return( 1 );
+}
+
+/* Closes a failing file IO handle
+ * Returns 0 if successful or -1 on error
+ */
+static int fsntfs_test_file_io_close(
+            intptr_t *io_handle,
+            libcerror_error_t **error )
+{
+	if( fsntfs_test_file_io_attempt_fails(
+	     &fsntfs_test_file_io_close_attempts_before_fail ) != 0 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_CLOSE_FAILED,
+		 "fsntfs_test_file_io_close: unable to close." );
+
+		return( -1 );
+	}
+	( (fsntfs_test_file_io_handle_t *) io_handle )->is_open = 0;
+
+	return( 0 );
+}
+
+/* Reads from a failing file IO handle
+ * Returns the number of bytes read or -1 on error
+ */
+static ssize_t fsntfs_test_file_io_read(
+                intptr_t *io_handle,
+                uint8_t *buffer,
+                size_t size,
+                libcerror_error_t **error )
+{
+	fsntfs_test_file_io_handle_t *test_io_handle = (fsntfs_test_file_io_handle_t *) io_handle;
+	size_t data_index                            = 0;
+
+	if( fsntfs_test_file_io_attempt_fails(
+	     &fsntfs_test_file_io_read_attempts_before_fail ) != 0 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_READ_FAILED,
+		 "fsntfs_test_file_io_read: unable to read." );
+
+		return( -1 );
+	}
+	if( (size_t) test_io_handle->offset >= test_io_handle->data_size )
+	{
+		return( 0 );
+	}
+	if( size > ( test_io_handle->data_size - (size_t) test_io_handle->offset ) )
+	{
+		size = test_io_handle->data_size - (size_t) test_io_handle->offset;
+	}
+	/* Do not use memory_copy so that the memory test counters are not affected
+	 */
+	for( data_index = 0;
+	     data_index < size;
+	     data_index++ )
+	{
+		buffer[ data_index ] = test_io_handle->data[ test_io_handle->offset + data_index ];
+	}
+	test_io_handle->offset += size;
+
+	return( (ssize_t) size );
+}
+
+/* Seeks an offset in a failing file IO handle
+ * Returns the offset or -1 on error
+ */
+static off64_t fsntfs_test_file_io_seek_offset(
+                intptr_t *io_handle,
+                off64_t offset,
+                int whence,
+                libcerror_error_t **error )
+{
+	fsntfs_test_file_io_handle_t *test_io_handle = (fsntfs_test_file_io_handle_t *) io_handle;
+
+	if( whence == SEEK_CUR )
+	{
+		offset += test_io_handle->offset;
+	}
+	else if( whence == SEEK_END )
+	{
+		offset += (off64_t) test_io_handle->data_size;
+	}
+	if( ( offset < 0 )
+	 || ( fsntfs_test_file_io_attempt_fails(
+	       &fsntfs_test_file_io_seek_attempts_before_fail ) != 0 ) )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_SEEK_FAILED,
+		 "fsntfs_test_file_io_seek_offset: unable to seek offset." );
+
+		return( -1 );
+	}
+	test_io_handle->offset = offset;
+
+	return( offset );
+}
+
+/* Determines if a failing file IO handle exists
+ * Returns 1
+ */
+static int fsntfs_test_file_io_exists(
+            intptr_t *io_handle FSNTFS_TEST_ATTRIBUTE_UNUSED,
+            libcerror_error_t **error FSNTFS_TEST_ATTRIBUTE_UNUSED )
+{
+	FSNTFS_TEST_UNREFERENCED_PARAMETER( io_handle )
+	FSNTFS_TEST_UNREFERENCED_PARAMETER( error )
+
+	return( 1 );
+}
+
+/* Determines if a failing file IO handle is open
+ * Returns 1 if open or 0 if not
+ */
+static int fsntfs_test_file_io_is_open(
+            intptr_t *io_handle,
+            libcerror_error_t **error )
+{
+	if( fsntfs_test_file_io_attempt_fails(
+	     &fsntfs_test_file_io_is_open_attempts_before_fail ) != 0 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_GENERIC,
+		 "fsntfs_test_file_io_is_open: unable to determine if open." );
+
+		return( -1 );
+	}
+	return( ( (fsntfs_test_file_io_handle_t *) io_handle )->is_open );
+}
+
+/* Retrieves the size of a failing file IO handle
+ * Returns 1 if successful or -1 on error
+ */
+static int fsntfs_test_file_io_get_size(
+            intptr_t *io_handle,
+            size64_t *size,
+            libcerror_error_t **error FSNTFS_TEST_ATTRIBUTE_UNUSED )
+{
+	FSNTFS_TEST_UNREFERENCED_PARAMETER( error )
+
+	*size = (size64_t) ( (fsntfs_test_file_io_handle_t *) io_handle )->data_size;
+
+	return( 1 );
+}
+
+/* Creates and opens a file IO handle of which the open, close, read, seek
+ * and is open functions can be made to fail
+ * Returns 1 if successful or -1 on error
+ */
+int fsntfs_test_open_failing_file_io_handle(
+     libbfio_handle_t **file_io_handle,
+     uint8_t *data,
+     size_t data_size,
+     libcerror_error_t **error )
+{
+	fsntfs_test_file_io_handle_t *io_handle = NULL;
+
+	io_handle = memory_allocate_structure(
+	             fsntfs_test_file_io_handle_t );
+
+	if( io_handle == NULL )
+	{
+		return( -1 );
+	}
+	io_handle->data      = data;
+	io_handle->data_size = data_size;
+	io_handle->offset    = 0;
+	io_handle->is_open   = 0;
+
+	if( libbfio_handle_initialize(
+	     file_io_handle,
+	     (intptr_t *) io_handle,
+	     &fsntfs_test_file_io_free,
+	     NULL,
+	     &fsntfs_test_file_io_open,
+	     &fsntfs_test_file_io_close,
+	     &fsntfs_test_file_io_read,
+	     NULL,
+	     &fsntfs_test_file_io_seek_offset,
+	     &fsntfs_test_file_io_exists,
+	     &fsntfs_test_file_io_is_open,
+	     &fsntfs_test_file_io_get_size,
+	     LIBBFIO_FLAG_IO_HANDLE_MANAGED,
+	     error ) != 1 )
+	{
+		memory_free(
+		 io_handle );
+
+		return( -1 );
+	}
+	if( libbfio_handle_open(
+	     *file_io_handle,
+	     LIBBFIO_OPEN_READ,
+	     error ) != 1 )
+	{
+		libbfio_handle_free(
+		 file_io_handle,
+		 NULL );
+
+		return( -1 );
+	}
 	return( 1 );
 }
 

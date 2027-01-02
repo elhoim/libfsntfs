@@ -1089,6 +1089,314 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the name compare functions with empty and incomplete strings
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_name_compare_invalid_strings(
+     void )
+{
+	struct
+	{
+		uint8_t first_name[ 4 ];
+		size_t first_name_size;
+		uint8_t second_name[ 4 ];
+		size_t second_name_size;
+	}
+	test_cases[ 4 ] = {
+		/* empty name
+		 */
+		{ { 0 }, 0,
+		  { 'a', 0 }, 2 },
+		/* empty string
+		 */
+		{ { 'a', 0 }, 2,
+		  { 0 }, 0 },
+		/* incomplete character in the first name
+		 */
+		{ { 'a', 0, 'A' }, 3,
+		  { 'a', 0, 'b', 0 }, 4 },
+		/* incomplete character in the second name
+		 */
+		{ { 'a', 0, 'b', 0 }, 4,
+		  { 'a', 0, 'A' }, 3 } };
+
+	/* The character "a" followed by an incomplete character
+	 */
+	uint8_t name[ 3 ]                = { 'a', 0, 'A' };
+	uint8_t utf8_string[ 2 ]         = { 'a', 'b' };
+	uint8_t invalid_utf8_string[ 1 ] = { 0xff };
+	uint16_t utf16_string[ 2 ]       = { 'a', 'b' };
+
+	libcerror_error_t *error = NULL;
+	int result               = 0;
+	int test_number          = 0;
+
+	for( test_number = 0;
+	     test_number < 4;
+	     test_number++ )
+	{
+		result = libfsntfs_name_compare(
+		          test_cases[ test_number ].first_name,
+		          test_cases[ test_number ].first_name_size,
+		          test_cases[ test_number ].second_name,
+		          test_cases[ test_number ].second_name_size,
+		          0,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = libfsntfs_name_compare_with_utf8_string(
+	          name,
+	          0,
+	          utf8_string,
+	          2,
+	          0,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_name_compare_with_utf16_string(
+	          name,
+	          0,
+	          utf16_string,
+	          2,
+	          0,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_name_compare_with_utf8_string(
+	          name,
+	          3,
+	          utf8_string,
+	          2,
+	          0,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_name_compare_with_utf16_string(
+	          name,
+	          3,
+	          utf16_string,
+	          2,
+	          0,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_name_compare_with_utf8_string(
+	          name,
+	          2,
+	          invalid_utf8_string,
+	          1,
+	          0,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+/* Tests the libfsntfs_name_compare_short function with different short names
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_name_compare_short_values(
+     void )
+{
+	struct
+	{
+		uint8_t name[ 28 ];
+		size_t name_size;
+		uint8_t short_name[ 24 ];
+		size_t short_name_size;
+		int expected_result;
+	}
+	test_cases[ 17 ] = {
+		/* empty name
+		 */
+		{ { 0 }, 0,
+		  { 'a', 0 }, 2, -1 },
+		/* empty short name
+		 */
+		{ { 'a', 0 }, 2,
+		  { 0 }, 0, -1 },
+		/* incomplete character in the name
+		 */
+		{ { 'a', 0, 'A' }, 3,
+		  { 'a', 0, 'b', 0, 'c', 0, '~', 0, '1', 0 }, 10, -1 },
+		/* incomplete character in the short name
+		 */
+		{ { 'a', 0, 'b', 0 }, 4,
+		  { 'a', 0, 'A' }, 3, -1 },
+		/* incomplete character in the short name after the end of the name
+		 */
+		{ { 'a', 0 }, 2,
+		  { 'a', 0, 'b', 0, 'A' }, 5, -1 },
+		/* incomplete character in the tilde suffix
+		 */
+		{ { 'a', 0, 'b', 0 }, 4,
+		  { 'a', 0, 'b', 0, '~', 0, '1', 0, 'A' }, 9, -1 },
+		/* incomplete character in the extension
+		 */
+		{ { 'a', 0, 'b', 0, '.', 0, 'c', 0, 'd', 0 }, 10,
+		  { 'a', 0, 'b', 0, '~', 0, '1', 0, '.', 0, 'c', 0, 'A' }, 13, -1 },
+		/* missing tilde
+		 */
+		{ { 'a', 0, 'b', 0 }, 4,
+		  { 'a', 0, 'b', 0, '1', 0 }, 6, -1 },
+		/* tilde suffix that is not numeric
+		 */
+		{ { 'a', 0, 'b', 0 }, 4,
+		  { 'a', 0, 'b', 0, '~', 0, 'x', 0 }, 8, -1 },
+		/* short name that sorts before the name
+		 */
+		{ { 'B', 0, 'c', 0, 'd', 0 }, 6,
+		  { 'A', 0, 'C', 0, 'D', 0, '~', 0, '1', 0 }, 10, LIBUNA_COMPARE_LESS },
+		/* short name that sorts after the name
+		 */
+		{ { 'A', 0, 'c', 0, 'd', 0 }, 6,
+		  { 'B', 0, 'C', 0, 'D', 0, '~', 0, '1', 0 }, 10, LIBUNA_COMPARE_GREATER },
+		/* characters that are not part of a short name or are replaced in a short name
+		 */
+		{ { 'a', 0, '+', 0, 0x80, 0, 'b', 0, '[', 0, 'c', 0 }, 12,
+		  { 'A', 0, 'B', 0, '_', 0, 'C', 0, '~', 0, '1', 0 }, 12, LIBUNA_COMPARE_EQUAL },
+		/* characters that are not part of a short name in the extension
+		 */
+		{ { 'a', 0, 'b', 0, 'c', 0, '.', 0, '"', 0, '+', 0, ',', 0, '/', 0, ':', 0, '<', 0, '?', 0, 0x5c, 0, 0x80, 0, 'd', 0 }, 28,
+		  { 'A', 0, 'B', 0, 'C', 0, '~', 0, '1', 0, '.', 0, 'D', 0 }, 14, LIBUNA_COMPARE_EQUAL },
+		/* name without an extension
+		 */
+		{ { 'a', 0, 'b', 0, 'c', 0, 'd', 0, 'e', 0, 'f', 0, 'g', 0, 'h', 0 }, 16,
+		  { 'A', 0, 'B', 0, 'C', 0, 'D', 0, 'E', 0, 'F', 0, '~', 0, '1', 0 }, 16, LIBUNA_COMPARE_EQUAL },
+		/* name with a space and an extension that is cut off
+		 */
+		{ { 'l', 0, 'o', 0, 'n', 0, 'g', 0, 0x20, 0, 'f', 0, 'i', 0, 'l', 0, 'e', 0, '.', 0, 't', 0, 'e', 0, 'x', 0, 't', 0 }, 28,
+		  { 'L', 0, 'O', 0, 'N', 0, 'G', 0, 'F', 0, 'I', 0, '~', 0, '1', 0, '.', 0, 'T', 0, 'E', 0, 'X', 0 }, 24, LIBUNA_COMPARE_EQUAL },
+		/* name that is a prefix of the short name
+		 */
+		{ { 'a', 0, 'b', 0 }, 4,
+		  { 'a', 0, 'b', 0, '~', 0, '1', 0, '.', 0, 'z', 0, 'z', 0 }, 14, LIBUNA_COMPARE_GREATER },
+		/* name without the extension of the short name
+		 */
+		{ { 'a', 0, 'b', 0, 0xe9, 0 }, 6,
+		  { 'a', 0, 'b', 0, '~', 0, '1', 0, '.', 0, 'z', 0, 'z', 0 }, 14, LIBUNA_COMPARE_LESS } };
+
+	libcerror_error_t *error = NULL;
+	int result               = 0;
+	int test_number          = 0;
+
+	for( test_number = 0;
+	     test_number < 17;
+	     test_number++ )
+	{
+		result = libfsntfs_name_compare_short(
+		          test_cases[ test_number ].name,
+		          test_cases[ test_number ].name_size,
+		          test_cases[ test_number ].short_name,
+		          test_cases[ test_number ].short_name_size,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 test_cases[ test_number ].expected_result );
+
+		if( result == -1 )
+		{
+			FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		else
+		{
+			FSNTFS_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 
 /* The main program
@@ -1123,6 +1431,14 @@ int main(
 	FSNTFS_TEST_RUN(
 	 "libfsntfs_name_compare_with_utf16_string",
 	 fsntfs_test_name_compare_with_utf16_string );
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_name_compare",
+	 fsntfs_test_name_compare_invalid_strings );
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_name_compare_short",
+	 fsntfs_test_name_compare_short_values );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 

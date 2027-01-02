@@ -21,6 +21,7 @@ AM_CPPFLAGS = \
 	@LIBFWNT_CPPFLAGS@ \
 	@LIBHMAC_CPPFLAGS@ \
 	@LIBCRYPTO_CPPFLAGS@ \
+	@LIBFUSE_CPPFLAGS@ \
 	@PTHREAD_CPPFLAGS@ \
 	@LIBFSNTFS_DLL_IMPORT@
 
@@ -108,6 +109,7 @@ check_PROGRAMS = \
 	fsntfs_test_tools_info_handle \
 	fsntfs_test_tools_mount_file_entry \
 	fsntfs_test_tools_mount_file_system \
+	fsntfs_test_tools_mount_fuse \
 	fsntfs_test_tools_mount_handle \
 	fsntfs_test_tools_mount_path_string \
 	fsntfs_test_tools_output \
@@ -1091,6 +1093,7 @@ fsntfs_test_tools_info_handle_SOURCES = \
 	fsntfs_test_macros.h \
 	fsntfs_test_memory.c fsntfs_test_memory.h \
 	fsntfs_test_tools_info_handle.c \
+	fsntfs_test_rwlock.c fsntfs_test_rwlock.h \
 	fsntfs_test_unused.h
 
 fsntfs_test_tools_info_handle_LDADD = \
@@ -1110,7 +1113,8 @@ fsntfs_test_tools_info_handle_LDADD = \
 	@LIBCLOCALE_LIBADD@ \
 	@LIBCDATA_LIBADD@ \
 	../libfsntfs/libfsntfs.la \
-	@LIBCERROR_LIBADD@
+	@LIBCERROR_LIBADD@ \
+	@PTHREAD_LIBADD@
 
 fsntfs_test_tools_mount_file_entry_SOURCES = \
 	../fsntfstools/mount_file_entry.c ../fsntfstools/mount_file_entry.h \
@@ -1160,6 +1164,36 @@ fsntfs_test_tools_mount_file_system_LDADD = \
 	@LIBCDATA_LIBADD@ \
 	../libfsntfs/libfsntfs.la \
 	@LIBCERROR_LIBADD@
+
+fsntfs_test_tools_mount_fuse_SOURCES = \
+	../fsntfstools/mount_file_entry.c ../fsntfstools/mount_file_entry.h \
+	../fsntfstools/mount_file_system.c ../fsntfstools/mount_file_system.h \
+	../fsntfstools/mount_fuse.c ../fsntfstools/mount_fuse.h \
+	../fsntfstools/mount_handle.c ../fsntfstools/mount_handle.h \
+	../fsntfstools/mount_path_string.c ../fsntfstools/mount_path_string.h \
+	fsntfs_test_functions.c fsntfs_test_functions.h \
+	fsntfs_test_libbfio.h \
+	fsntfs_test_libcerror.h \
+	fsntfs_test_libfsntfs.h \
+	fsntfs_test_macros.h \
+	fsntfs_test_memory.c fsntfs_test_memory.h \
+	fsntfs_test_tools_mount_fuse.c \
+	fsntfs_test_rwlock.c fsntfs_test_rwlock.h \
+	fsntfs_test_unused.h
+
+fsntfs_test_tools_mount_fuse_LDADD = \
+	@LIBFUSE_LIBADD@ \
+	@LIBBFIO_LIBADD@ \
+	@LIBCPATH_LIBADD@ \
+	@LIBCFILE_LIBADD@ \
+	@LIBUNA_LIBADD@ \
+	@LIBCSPLIT_LIBADD@ \
+	@LIBCNOTIFY_LIBADD@ \
+	@LIBCLOCALE_LIBADD@ \
+	@LIBCDATA_LIBADD@ \
+	../libfsntfs/libfsntfs.la \
+	@LIBCERROR_LIBADD@ \
+	@PTHREAD_LIBADD@
 
 fsntfs_test_tools_mount_handle_SOURCES = \
 	../fsntfstools/mount_file_entry.c ../fsntfstools/mount_file_entry.h \

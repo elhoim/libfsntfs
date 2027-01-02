@@ -3159,6 +3159,957 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libfsntfs_mft_attribute_get_data_extents_array function with invalid data runs values
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_mft_attribute_data_runs_validation(
+     void )
+{
+	uint8_t attribute_data[ 72 ] = {
+		0x80, 0x00, 0x00, 0x00, 0x48, 0x00, 0x00, 0x00, 0x01, 0x00, 0x40, 0x00, 0x00, 0x00, 0x02, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x11, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+	libcerror_error_t *error                        = NULL;
+	libfsntfs_io_handle_t *io_handle                = NULL;
+	libfsntfs_mft_attribute_t *mft_attribute        = NULL;
+	libfsntfs_mft_attribute_t *second_mft_attribute = NULL;
+	libcdata_array_t *data_extents_array            = NULL;
+	int result                                      = 0;
+	int test_number                                 = 0;
+
+	result = libfsntfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->bytes_per_sector   = 512;
+	io_handle->cluster_block_size = 4096;
+	io_handle->index_entry_size   = 4096;
+
+	/* Test case 0 is valid, the other test cases have an invalid value
+	 */
+	for( test_number = 0;
+	     test_number <= 5;
+	     test_number++ )
+	{
+		result = libfsntfs_mft_attribute_initialize(
+		          &mft_attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_mft_attribute_read_data(
+		          mft_attribute,
+		          io_handle,
+		          attribute_data,
+		          72,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_mft_attribute_initialize(
+		          &second_mft_attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_mft_attribute_read_data(
+		          second_mft_attribute,
+		          io_handle,
+		          attribute_data,
+		          72,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		switch( test_number )
+		{
+			case 1:
+				mft_attribute->data_first_vcn = (uint64_t) INT64_MAX;
+				break;
+
+			case 2:
+				mft_attribute->data_last_vcn = (uint64_t) INT64_MAX;
+				break;
+
+			case 3:
+				mft_attribute->data_first_vcn = 32;
+				mft_attribute->data_last_vcn  = 31;
+				break;
+
+			case 4:
+				mft_attribute->allocated_data_size += 4096;
+				break;
+
+			case 5:
+				second_mft_attribute->data_first_vcn = 64;
+				second_mft_attribute->data_last_vcn  = 64;
+				mft_attribute->next_attribute        = second_mft_attribute;
+				break;
+
+			default:
+				break;
+		}
+		result = libfsntfs_mft_attribute_get_data_extents_array(
+		          mft_attribute,
+		          io_handle,
+		          &data_extents_array,
+		          &error );
+
+		mft_attribute->next_attribute = NULL;
+
+		if( test_number == 0 )
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+			 "data_extents_array",
+			 data_extents_array );
+
+			FSNTFS_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+
+			result = libcdata_array_free(
+			          &data_extents_array,
+			          (int (*)(intptr_t **, libcerror_error_t **)) &libfsntfs_extent_free,
+			          &error );
+
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		else
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			FSNTFS_TEST_ASSERT_IS_NULL(
+			 "data_extents_array",
+			 data_extents_array );
+
+			FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		result = libfsntfs_mft_attribute_free(
+		          &second_mft_attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_mft_attribute_free(
+		          &mft_attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	result = libfsntfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( data_extents_array != NULL )
+	{
+		libcdata_array_free(
+		          &data_extents_array,
+		          (int (*)(intptr_t **, libcerror_error_t **)) &libfsntfs_extent_free,
+		          NULL );
+	}
+	if( second_mft_attribute != NULL )
+	{
+		libfsntfs_mft_attribute_free(
+		 &second_mft_attribute,
+		 NULL );
+	}
+	if( mft_attribute != NULL )
+	{
+		mft_attribute->next_attribute = NULL;
+
+		libfsntfs_mft_attribute_free(
+		 &mft_attribute,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsntfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the libfsntfs_mft_attribute_read_data function with invalid values
+ * The first test case is valid, the others have a smaller data size or 1 or 2 values changed
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_mft_attribute_invalid_resident_values(
+     void )
+{
+	struct
+	{
+		size_t data_size;
+		size_t value_offset[ 2 ];
+		int value_size[ 2 ];
+		uint64_t value[ 2 ];
+	}
+	test_cases[ 7 ] = {
+		{ 32, { 0, 0 }, { 0, 0 }, { 0x0, 0x0 } },
+		{ 20, { 4, 0 }, { 4, 0 }, { 0x14, 0x0 } },
+		{ 24, { 4, 0 }, { 4, 0 }, { 0x14, 0x0 } },
+		{ 32, { 4, 0 }, { 4, 0 }, { 0x8, 0x0 } },
+		{ 32, { 4, 0 }, { 4, 0 }, { 0x40, 0x0 } },
+		{ 32, { 12, 0 }, { 2, 0 }, { 0x2, 0x0 } },
+		{ 32, { 16, 0 }, { 4, 0 }, { 0x10, 0x0 } } };
+
+	uint8_t base_data[ 32 ] = {
+		0x80, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x01, 0x00,
+		0x04, 0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x00, 0x00, 0x00, 0x00 };
+
+	uint8_t data[ 32 ];
+
+	libcerror_error_t *error = NULL;
+	libfsntfs_io_handle_t *io_handle = NULL;
+	libfsntfs_mft_attribute_t *mft_attribute = NULL;
+	size_t byte_index        = 0;
+	int result               = 0;
+	int test_number          = 0;
+	int value_index          = 0;
+
+	result = libfsntfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->cluster_block_size = 4096;
+
+	for( test_number = 0;
+	     test_number < 7;
+	     test_number++ )
+	{
+		for( byte_index = 0;
+		     byte_index < 32;
+		     byte_index++ )
+		{
+			data[ byte_index ] = base_data[ byte_index ];
+		}
+		for( value_index = 0;
+		     value_index < 2;
+		     value_index++ )
+		{
+			for( byte_index = 0;
+			     byte_index < (size_t) test_cases[ test_number ].value_size[ value_index ];
+			     byte_index++ )
+			{
+				data[ test_cases[ test_number ].value_offset[ value_index ] + byte_index ] = (uint8_t) ( test_cases[ test_number ].value[ value_index ] >> ( byte_index * 8 ) );
+			}
+		}
+		result = libfsntfs_mft_attribute_initialize(
+		          &mft_attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_mft_attribute_read_data(
+		          mft_attribute,
+		          io_handle,
+		          data,
+		          test_cases[ test_number ].data_size,
+		          &error );
+
+		if( test_number == 0 )
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			FSNTFS_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+		else
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		result = libfsntfs_mft_attribute_free(
+		          &mft_attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	result = libfsntfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( mft_attribute != NULL )
+	{
+		libfsntfs_mft_attribute_free(
+		 &mft_attribute,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsntfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the libfsntfs_mft_attribute_read_data function with invalid values
+ * The first test case is valid, the others have a smaller data size or 1 or 2 values changed
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_mft_attribute_invalid_non_resident_values(
+     void )
+{
+	struct
+	{
+		size_t data_size;
+		size_t value_offset[ 2 ];
+		int value_size[ 2 ];
+		uint64_t value[ 2 ];
+	}
+	test_cases[ 7 ] = {
+		{ 72, { 0, 0 }, { 0, 0 }, { 0x0, 0x0 } },
+		{ 56, { 4, 0 }, { 4, 0 }, { 0x38, 0x0 } },
+		{ 72, { 4, 0 }, { 4, 0 }, { 0x38, 0x0 } },
+		{ 64, { 4, 34 }, { 4, 2 }, { 0x40, 0x4 } },
+		{ 72, { 34, 0 }, { 2, 0 }, { 0x20, 0x0 } },
+		{ 72, { 32, 0 }, { 2, 0 }, { 0x50, 0x0 } },
+		{ 72, { 9, 0 }, { 1, 0 }, { 0xc8, 0x0 } } };
+
+	uint8_t base_data[ 72 ] = {
+		0x80, 0x00, 0x00, 0x00, 0x48, 0x00, 0x00, 0x00, 0x01, 0x00, 0x40, 0x00, 0x00, 0x00, 0x01, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x11, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+	uint8_t data[ 72 ];
+
+	libcerror_error_t *error = NULL;
+	libfsntfs_io_handle_t *io_handle = NULL;
+	libfsntfs_mft_attribute_t *mft_attribute = NULL;
+	size_t byte_index        = 0;
+	int result               = 0;
+	int test_number          = 0;
+	int value_index          = 0;
+
+	result = libfsntfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->cluster_block_size = 4096;
+
+	for( test_number = 0;
+	     test_number < 7;
+	     test_number++ )
+	{
+		for( byte_index = 0;
+		     byte_index < 72;
+		     byte_index++ )
+		{
+			data[ byte_index ] = base_data[ byte_index ];
+		}
+		for( value_index = 0;
+		     value_index < 2;
+		     value_index++ )
+		{
+			for( byte_index = 0;
+			     byte_index < (size_t) test_cases[ test_number ].value_size[ value_index ];
+			     byte_index++ )
+			{
+				data[ test_cases[ test_number ].value_offset[ value_index ] + byte_index ] = (uint8_t) ( test_cases[ test_number ].value[ value_index ] >> ( byte_index * 8 ) );
+			}
+		}
+		result = libfsntfs_mft_attribute_initialize(
+		          &mft_attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_mft_attribute_read_data(
+		          mft_attribute,
+		          io_handle,
+		          data,
+		          test_cases[ test_number ].data_size,
+		          &error );
+
+		if( test_number == 0 )
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			FSNTFS_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+		else
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		result = libfsntfs_mft_attribute_free(
+		          &mft_attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	result = libfsntfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( mft_attribute != NULL )
+	{
+		libfsntfs_mft_attribute_free(
+		 &mft_attribute,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsntfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the MFT attribute functions with invalid arguments and internal values
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_mft_attribute_invalid_internal_values(
+     void )
+{
+	uint8_t non_resident_data[ 72 ] = {
+		0x80, 0x00, 0x00, 0x00, 0x48, 0x00, 0x00, 0x00, 0x01, 0x00, 0x40, 0x00, 0x00, 0x00, 0x02, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x11, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+	uint8_t resident_data_bytes[ 32 ] = {
+		0x80, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x01, 0x00,
+		0x04, 0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x00, 0x00, 0x00, 0x00 };
+
+	uint8_t compressed_data[ 80 ] = {
+		0x80, 0x00, 0x00, 0x00, 0x50, 0x00, 0x00, 0x00, 0x01, 0x00, 0x48, 0x00, 0x01, 0x00, 0x02, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x48, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x11, 0x01, 0x01, 0x01, 0x0f, 0x00, 0x00, 0x00 };
+
+	libcdata_array_t *data_extents_array     = NULL;
+	libcerror_error_t *error                 = NULL;
+	libfsntfs_io_handle_t *io_handle         = NULL;
+	libfsntfs_mft_attribute_t *mft_attribute = NULL;
+	uint8_t *resident_data                   = NULL;
+	size_t size                              = 0;
+	uint64_t second_value_64bit              = 0;
+	uint64_t value_64bit                     = 0;
+	int result                               = 0;
+
+	result = libfsntfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->cluster_block_size = 4096;
+
+	mft_attribute = (libfsntfs_mft_attribute_t *) 0x12345678UL;
+
+	result = libfsntfs_mft_attribute_initialize(
+	          &mft_attribute,
+	          &error );
+
+	mft_attribute = NULL;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_attribute_initialize(
+	          &mft_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_mft_attribute_read_data(
+	          mft_attribute,
+	          io_handle,
+	          non_resident_data,
+	          72,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_mft_attribute_get_data_vcn_range(
+	          NULL,
+	          &value_64bit,
+	          &second_value_64bit,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_attribute_get_data_vcn_range(
+	          mft_attribute,
+	          NULL,
+	          &second_value_64bit,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_attribute_get_data_vcn_range(
+	          mft_attribute,
+	          &value_64bit,
+	          NULL,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_attribute_get_allocated_data_size(
+	          NULL,
+	          &value_64bit,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_attribute_get_allocated_data_size(
+	          mft_attribute,
+	          NULL,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_attribute_get_valid_data_size(
+	          mft_attribute,
+	          NULL,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_attribute_get_number_of_data_runs(
+	          mft_attribute,
+	          NULL,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_attribute_get_resident_data(
+	          mft_attribute,
+	          &resident_data,
+	          &size,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	io_handle->cluster_block_size = 0;
+
+	result = libfsntfs_mft_attribute_get_data_extents_array(
+	          mft_attribute,
+	          io_handle,
+	          &data_extents_array,
+	          &error );
+
+	io_handle->cluster_block_size = 4096;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_attribute_read_data(
+	          mft_attribute,
+	          io_handle,
+	          non_resident_data,
+	          72,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_attribute_free(
+	          &mft_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_mft_attribute_initialize(
+	          &mft_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_mft_attribute_read_data(
+	          mft_attribute,
+	          io_handle,
+	          resident_data_bytes,
+	          32,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_mft_attribute_read_data(
+	          mft_attribute,
+	          io_handle,
+	          resident_data_bytes,
+	          32,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	mft_attribute->data_size = (uint64_t) SSIZE_MAX + 1;
+
+	result = libfsntfs_mft_attribute_get_resident_data(
+	          mft_attribute,
+	          &resident_data,
+	          &size,
+	          &error );
+
+	mft_attribute->data_size = 4;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_attribute_free(
+	          &mft_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_mft_attribute_initialize(
+	          &mft_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->cluster_block_size = 8192;
+
+	result = libfsntfs_mft_attribute_read_data(
+	          mft_attribute,
+	          io_handle,
+	          compressed_data,
+	          80,
+	          &error );
+
+	io_handle->cluster_block_size = 4096;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_attribute_free(
+	          &mft_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( mft_attribute != NULL )
+	{
+		libfsntfs_mft_attribute_free(
+		 &mft_attribute,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsntfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 
 /* The main program
@@ -3426,6 +4377,22 @@ int main(
 	 error );
 
 #endif /* !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 ) */
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_mft_attribute_get_data_extents_array",
+	 fsntfs_test_mft_attribute_data_runs_validation );
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_mft_attribute_read_data",
+	 fsntfs_test_mft_attribute_invalid_resident_values );
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_mft_attribute_read_data",
+	 fsntfs_test_mft_attribute_invalid_non_resident_values );
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_mft_attribute_get_data_vcn_range",
+	 fsntfs_test_mft_attribute_invalid_internal_values );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 

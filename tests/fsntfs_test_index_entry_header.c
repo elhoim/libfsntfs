@@ -587,6 +587,126 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libfsntfs_index_entry_header_read_data function with invalid values
+ * The first test case is valid, the others have a smaller data size or 1 or 2 values changed
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_index_entry_header_invalid_values(
+     void )
+{
+	struct
+	{
+		size_t data_size;
+		size_t value_offset[ 2 ];
+		int value_size[ 2 ];
+		uint64_t value[ 2 ];
+	}
+	test_cases[ 3 ] = {
+		{ 40, { 0, 0 }, { 0, 0 }, { 0x0, 0x0 } },
+		{ 40, { 4, 0 }, { 2, 0 }, { 0x18, 0x0 } },
+		{ 40, { 0, 0 }, { 1, 0 }, { 0x58, 0x0 } } };
+
+	uint8_t base_data[ 40 ] = {
+		0x49, 0x4e, 0x44, 0x58, 0x28, 0x00, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+	uint8_t data[ 40 ];
+
+	libcerror_error_t *error = NULL;
+	libfsntfs_index_entry_header_t *index_entry_header = NULL;
+	size_t byte_index        = 0;
+	int result               = 0;
+	int test_number          = 0;
+	int value_index          = 0;
+
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		for( byte_index = 0;
+		     byte_index < 40;
+		     byte_index++ )
+		{
+			data[ byte_index ] = base_data[ byte_index ];
+		}
+		for( value_index = 0;
+		     value_index < 2;
+		     value_index++ )
+		{
+			for( byte_index = 0;
+			     byte_index < (size_t) test_cases[ test_number ].value_size[ value_index ];
+			     byte_index++ )
+			{
+				data[ test_cases[ test_number ].value_offset[ value_index ] + byte_index ] = (uint8_t) ( test_cases[ test_number ].value[ value_index ] >> ( byte_index * 8 ) );
+			}
+		}
+		result = libfsntfs_index_entry_header_initialize(
+		          &index_entry_header,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_index_entry_header_read_data(
+		          index_entry_header,
+		          data,
+		          test_cases[ test_number ].data_size,
+		          &error );
+
+		if( test_number == 0 )
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			FSNTFS_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+		else
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		result = libfsntfs_index_entry_header_free(
+		          &index_entry_header,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( index_entry_header != NULL )
+	{
+		libfsntfs_index_entry_header_free(
+		 &index_entry_header,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 
 /* The main program
@@ -694,6 +814,10 @@ int main(
 	 error );
 
 #endif /* !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 ) */
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_index_entry_header_read_data",
+	 fsntfs_test_index_entry_header_invalid_values );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 
