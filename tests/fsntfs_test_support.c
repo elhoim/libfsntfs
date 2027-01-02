@@ -1292,6 +1292,128 @@ on_error:
 
 #endif /* defined( HAVE_MKSTEMP ) && defined( HAVE_UNLINK ) && !defined( HAVE_WIDE_SYSTEM_CHARACTER ) */
 
+/* Tests the check signature file IO handle functions with a failing file IO handle
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_check_signature_failing_file_io_handle(
+     void )
+{
+	int (*check_functions[ 2 ])( libbfio_handle_t *, libcerror_error_t ** ) = {
+		&libfsntfs_check_volume_signature_file_io_handle,
+		&libfsntfs_check_mft_metadata_file_signature_file_io_handle };
+
+	uint8_t data[ 512 ] = { 'F', 'I', 'L', 'E' };
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	int function_index               = 0;
+	int result                       = 0;
+	int test_number                  = 0;
+
+	for( function_index = 0;
+	     function_index < 2;
+	     function_index++ )
+	{
+		/* Test case 0: open fails, 1: seek fails, 2: read fails
+		 */
+		for( test_number = 0;
+		     test_number < 3;
+		     test_number++ )
+		{
+			result = fsntfs_test_open_failing_file_io_handle(
+			          &file_io_handle,
+			          data,
+			          512,
+			          &error );
+
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = libbfio_handle_close(
+			          file_io_handle,
+			          &error );
+
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 0 );
+
+			if( test_number == 0 )
+			{
+				fsntfs_test_file_io_open_attempts_before_fail = 0;
+			}
+			else if( test_number == 1 )
+			{
+				fsntfs_test_file_io_seek_attempts_before_fail = 0;
+			}
+			else
+			{
+				fsntfs_test_file_io_read_attempts_before_fail = 0;
+			}
+			result = check_functions[ function_index ](
+			          file_io_handle,
+			          &error );
+
+			fsntfs_test_file_io_open_attempts_before_fail = -1;
+			fsntfs_test_file_io_seek_attempts_before_fail = -1;
+			fsntfs_test_file_io_read_attempts_before_fail = -1;
+
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+
+			/* The file IO handle must be left closed
+			 */
+			result = libbfio_handle_is_open(
+			          file_io_handle,
+			          &error );
+
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 0 );
+
+			result = libbfio_handle_free(
+			          &file_io_handle,
+			          &error );
+
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+	}
+	return( 1 );
+
+on_error:
+	fsntfs_test_file_io_open_attempts_before_fail = -1;
+	fsntfs_test_file_io_seek_attempts_before_fail = -1;
+	fsntfs_test_file_io_read_attempts_before_fail = -1;
+
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1358,6 +1480,10 @@ int main(
 		 "error",
 		 error );
 	}
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_check_signature_failing_file_io_handle",
+	 fsntfs_test_check_signature_failing_file_io_handle );
+
 	FSNTFS_TEST_RUN(
 	 "libfsntfs_get_version",
 	 fsntfs_test_get_version );

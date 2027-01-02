@@ -341,6 +341,42 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the fsntfstools_output_initialize function with an unsupported mode
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_tools_output_initialize_invalid_mode(
+     void )
+{
+	libcerror_error_t *error = NULL;
+	int result               = 0;
+
+	result = fsntfstools_output_initialize(
+	          -1,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -355,6 +391,10 @@ int main(
 {
 	FSNTFS_TEST_UNREFERENCED_PARAMETER( argc )
 	FSNTFS_TEST_UNREFERENCED_PARAMETER( argv )
+
+	FSNTFS_TEST_RUN(
+	 "fsntfstools_output_initialize",
+	 fsntfs_test_tools_output_initialize_invalid_mode );
 
 	FSNTFS_TEST_RUN(
 	 "fsntfstools_output_initialize",

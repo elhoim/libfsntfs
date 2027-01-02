@@ -41,6 +41,7 @@
 #include "fsntfs_test_libfsntfs.h"
 #include "fsntfs_test_macros.h"
 #include "fsntfs_test_memory.h"
+#include "fsntfs_test_rwlock.h"
 #include "fsntfs_test_unused.h"
 
 #include "../fsntfstools/digest_hash.h"
@@ -3462,6 +3463,1089 @@ on_error:
 
 #endif /* defined( HAVE_MKSTEMP ) && defined( HAVE_UNLINK ) && !defined( HAVE_WIDE_SYSTEM_CHARACTER ) */
 
+/* The tmpfile function requires administrator privileges on Windows
+ */
+#if !defined( WINAPI )
+
+#if !defined( LIBFSNTFS_HAVE_BFIO )
+
+LIBFSNTFS_EXTERN \
+int libfsntfs_volume_open_file_io_handle(
+     libfsntfs_volume_t *volume,
+     libbfio_handle_t *file_io_handle,
+     int access_flags,
+     libfsntfs_error_t **error );
+
+LIBFSNTFS_EXTERN \
+int libfsntfs_mft_metadata_file_open_file_io_handle(
+     libfsntfs_mft_metadata_file_t *mft_metadata_file,
+     libbfio_handle_t *file_io_handle,
+     int access_flags,
+     libfsntfs_error_t **error );
+
+#endif /* !defined( LIBFSNTFS_HAVE_BFIO ) */
+
+/* Prints all information of the volume or MFT metadata file of an info handle
+ * Returns 1 if successful or -1 on error
+ */
+static int fsntfs_test_tools_info_handle_print_all(
+            info_handle_t *info_handle,
+            libcerror_error_t **error )
+{
+	const system_character_t *paths[ 5 ] = {
+		_SYSTEM_STRING( "\\\\" ),
+		_SYSTEM_STRING( "\\\\sub\\\\child.txt" ),
+		_SYSTEM_STRING( "\\\\comp.bin" ),
+		_SYSTEM_STRING( "\\\\list.bin" ),
+		_SYSTEM_STRING( "\\\\wof.bin" ) };
+
+	uint64_t mft_entry_index = 0;
+	int path_index           = 0;
+
+	if( info_handle->input_volume != NULL )
+	{
+		if( info_handle_volume_fprint(
+		     info_handle,
+		     error ) != 1 )
+		{
+			return( -1 );
+		}
+	}
+	for( mft_entry_index = 0;
+	     mft_entry_index < 12;
+	     mft_entry_index++ )
+	{
+		if( info_handle_mft_entry_fprint(
+		     info_handle,
+		     mft_entry_index,
+		     error ) == -1 )
+		{
+			return( -1 );
+		}
+	}
+	if( info_handle_mft_entries_fprint(
+	     info_handle,
+	     error ) != 1 )
+	{
+		return( -1 );
+	}
+	if( info_handle->input_volume == NULL )
+	{
+		return( 1 );
+	}
+	if( info_handle_file_system_hierarchy_fprint(
+	     info_handle,
+	     error ) != 1 )
+	{
+		return( -1 );
+	}
+	for( path_index = 0;
+	     path_index < 5;
+	     path_index++ )
+	{
+		if( info_handle_file_entry_fprint_by_path(
+		     info_handle,
+		     paths[ path_index ],
+		     error ) != 1 )
+		{
+			return( -1 );
+		}
+	}
+	if( info_handle_usn_change_journal_fprint(
+	     info_handle,
+	     error ) != 1 )
+	{
+		return( -1 );
+	}
+	return( 1 );
+}
+
+/* Opens the volume data, prints all information to temporary files and determines
+ * a digest of the output
+ * Returns 1 if successful or -1 on error
+ */
+static int fsntfs_test_tools_info_handle_scenario(
+            uint8_t *volume_data,
+            int is_mft_metadata_file,
+            int use_bodyfile,
+            int *fault_counter,
+            int fault_attempts,
+            int *fault_consumed,
+            uint64_t *digest,
+            libcerror_error_t **error )
+{
+	FILE *streams[ 2 ];
+
+	libbfio_handle_t *file_io_handle = NULL;
+	info_handle_t *info_handle       = NULL;
+	FILE *bodyfile_stream            = NULL;
+	FILE *notify_stream              = NULL;
+	uint8_t *data                    = volume_data;
+	size_t data_size                 = FSNTFS_TEST_FEATURE_VOLUME_SIZE;
+	int character                    = 0;
+	int result                       = -1;
+	int stream_index                 = 0;
+
+	if( is_mft_metadata_file != 0 )
+	{
+		data      = &( volume_data[ FSNTFS_TEST_FEATURE_VOLUME_MFT_OFFSET ] );
+		data_size = FSNTFS_TEST_FEATURE_VOLUME_MFT_SIZE;
+	}
+	notify_stream   = tmpfile();
+	bodyfile_stream = tmpfile();
+
+	if( ( notify_stream == NULL )
+	 || ( bodyfile_stream == NULL ) )
+	{
+		goto on_exit;
+	}
+	if( fsntfs_test_open_failing_file_io_handle(
+	     &file_io_handle,
+	     data,
+	     data_size,
+	     error ) != 1 )
+	{
+		goto on_exit;
+	}
+	if( info_handle_initialize(
+	     &info_handle,
+	     1,
+	     error ) != 1 )
+	{
+		goto on_exit;
+	}
+	info_handle->notify_stream = notify_stream;
+
+	if( is_mft_metadata_file == 0 )
+	{
+		if( ( libfsntfs_volume_initialize(
+		       &( info_handle->input_volume ),
+		       error ) != 1 )
+		 || ( libfsntfs_volume_open_file_io_handle(
+		       info_handle->input_volume,
+		       file_io_handle,
+		       LIBFSNTFS_OPEN_READ,
+		       error ) != 1 ) )
+		{
+			goto on_exit;
+		}
+	}
+	else
+	{
+		if( ( libfsntfs_mft_metadata_file_initialize(
+		       &( info_handle->input_mft_metadata_file ),
+		       error ) != 1 )
+		 || ( libfsntfs_mft_metadata_file_open_file_io_handle(
+		       info_handle->input_mft_metadata_file,
+		       file_io_handle,
+		       LIBFSNTFS_OPEN_READ,
+		       error ) != 1 ) )
+		{
+			goto on_exit;
+		}
+	}
+	if( use_bodyfile != 0 )
+	{
+		info_handle->bodyfile_stream = bodyfile_stream;
+	}
+	*fault_counter = fault_attempts;
+
+	result = fsntfs_test_tools_info_handle_print_all(
+	          info_handle,
+	          error );
+
+	*fault_consumed = (int) ( *fault_counter == -1 );
+	*fault_counter  = -1;
+
+	streams[ 0 ] = notify_stream;
+	streams[ 1 ] = bodyfile_stream;
+
+	*digest = (uint64_t) 0xcbf29ce484222325ULL;
+
+	for( stream_index = 0;
+	     stream_index < 2;
+	     stream_index++ )
+	{
+		rewind(
+		 streams[ stream_index ] );
+
+		while( ( character = fgetc(
+		                      streams[ stream_index ] ) ) != EOF )
+		{
+			*digest = ( *digest ^ (uint64_t) character ) * (uint64_t) 0x00000100000001b3ULL;
+		}
+	}
+
+on_exit:
+	if( info_handle != NULL )
+	{
+		/* The temporary files are closed by this function
+		 */
+		info_handle->bodyfile_stream = NULL;
+
+		info_handle_free(
+		 &info_handle,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( bodyfile_stream != NULL )
+	{
+		fclose(
+		 bodyfile_stream );
+	}
+	if( notify_stream != NULL )
+	{
+		fclose(
+		 notify_stream );
+	}
+	return( result );
+}
+
+/* Tests the info_handle print functions with failing file IO and memory functions
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_tools_info_handle_fault_injection(
+     void )
+{
+	libcerror_error_t *error = NULL;
+	uint8_t *volume_data     = NULL;
+	int *fault_counter       = NULL;
+	uint64_t digest          = 0;
+	uint64_t expected_digest = 0;
+	int consumed             = 0;
+	int fault_type           = 0;
+	int is_mft_metadata_file = 0;
+	int result               = 0;
+	int test_number          = 0;
+	int unused_counter       = -1;
+	int use_bodyfile         = 0;
+	int variant              = 0;
+
+	volume_data = (uint8_t *) memory_allocate(
+	                           FSNTFS_TEST_FEATURE_VOLUME_SIZE );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "volume_data",
+	 volume_data );
+
+	result = fsntfs_test_build_synthetic_ntfs_volume_with_features(
+	          volume_data,
+	          FSNTFS_TEST_FEATURE_VOLUME_SIZE );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	fsntfs_test_synthetic_ntfs_volume_use_regular_data(
+	 volume_data );
+
+	/* Test the volume and MFT metadata file, with and without bodyfile output
+	 */
+	for( variant = 0;
+	     variant < 4;
+	     variant++ )
+	{
+		is_mft_metadata_file = variant % 2;
+		use_bodyfile         = variant / 2;
+
+		result = fsntfs_test_tools_info_handle_scenario(
+		          volume_data,
+		          is_mft_metadata_file,
+		          use_bodyfile,
+		          &unused_counter,
+		          -1,
+		          &consumed,
+		          &expected_digest,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		FSNTFS_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+
+		for( fault_type = 0;
+		     fault_type < 7;
+		     fault_type++ )
+		{
+			switch( fault_type )
+			{
+				case 0:
+					fault_counter = &fsntfs_test_file_io_read_attempts_before_fail;
+					break;
+
+				case 1:
+					fault_counter = &fsntfs_test_file_io_seek_attempts_before_fail;
+					break;
+
+#if defined( HAVE_FSNTFS_TEST_MEMORY )
+				case 2:
+					fault_counter = &fsntfs_test_malloc_attempts_before_fail;
+					break;
+
+				case 3:
+					fault_counter = &fsntfs_test_realloc_attempts_before_fail;
+					break;
+
+				case 4:
+					fault_counter = &fsntfs_test_memset_attempts_before_fail;
+					break;
+#endif
+#if defined( HAVE_FSNTFS_TEST_RWLOCK_HOOK )
+				case 5:
+					fault_counter = &fsntfs_test_pthread_rwlock_rdlock_attempts_before_fail;
+					break;
+
+				case 6:
+					fault_counter = &fsntfs_test_pthread_rwlock_wrlock_attempts_before_fail;
+					break;
+#endif
+				default:
+					continue;
+			}
+			test_number = 0;
+
+			do
+			{
+				consumed = 0;
+				digest   = 0;
+
+				result = fsntfs_test_tools_info_handle_scenario(
+				          volume_data,
+				          is_mft_metadata_file,
+				          use_bodyfile,
+				          fault_counter,
+				          test_number,
+				          &consumed,
+				          &digest,
+				          &error );
+
+				*fault_counter = -1;
+
+				if( result != 1 )
+				{
+					FSNTFS_TEST_ASSERT_EQUAL_INT(
+					 "consumed",
+					 consumed,
+					 1 );
+
+					FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+					 "error",
+					 error );
+				}
+				else if( consumed == 0 )
+				{
+					FSNTFS_TEST_ASSERT_EQUAL_UINT64(
+					 "digest",
+					 digest,
+					 expected_digest );
+				}
+				libcerror_error_free(
+				 &error );
+
+				test_number++;
+			}
+			while( consumed != 0 );
+		}
+	}
+	memory_free(
+	 volume_data );
+
+	return( 1 );
+
+on_error:
+	if( fault_counter != NULL )
+	{
+		*fault_counter = -1;
+	}
+	if( error != NULL )
+	{
+		libcerror_error_backtrace_fprint(
+		 error,
+		 stdout );
+		libcerror_error_free(
+		 &error );
+	}
+	if( volume_data != NULL )
+	{
+		memory_free(
+		 volume_data );
+	}
+	fprintf(
+	 stdout,
+	 "fault type: %d test number: %d\n",
+	 fault_type,
+	 test_number );
+
+	return( 0 );
+}
+
+/* Tests the info_handle attribute print functions with an attribute of another type
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_tools_info_handle_attribute_fprint_type_mismatch(
+     void )
+{
+	int (*print_functions[ 8 ])( info_handle_t *, libfsntfs_attribute_t *, libcerror_error_t ** ) = {
+		&info_handle_attribute_list_attribute_fprint,
+		&info_handle_file_name_attribute_fprint,
+		&info_handle_object_identifier_attribute_fprint,
+		&info_handle_reparse_point_attribute_fprint,
+		&info_handle_security_descriptor_attribute_fprint,
+		&info_handle_standard_information_attribute_fprint,
+		&info_handle_volume_information_attribute_fprint,
+		&info_handle_volume_name_attribute_fprint };
+
+	libbfio_handle_t *file_io_handle   = NULL;
+	libcerror_error_t *error           = NULL;
+	libfsntfs_attribute_t *attribute   = NULL;
+	libfsntfs_file_entry_t *file_entry = NULL;
+	libfsntfs_volume_t *volume         = NULL;
+	info_handle_t *info_handle         = NULL;
+	FILE *notify_stream                = NULL;
+	uint8_t *volume_data               = NULL;
+	int function_index                 = 0;
+	int result                         = 0;
+
+	volume_data = (uint8_t *) memory_allocate(
+	                           FSNTFS_TEST_FEATURE_VOLUME_SIZE );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "volume_data",
+	 volume_data );
+
+	result = fsntfs_test_build_synthetic_ntfs_volume_with_features(
+	          volume_data,
+	          FSNTFS_TEST_FEATURE_VOLUME_SIZE );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = fsntfs_test_open_file_io_handle(
+	          &file_io_handle,
+	          volume_data,
+	          FSNTFS_TEST_FEATURE_VOLUME_SIZE,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_volume_initialize(
+	          &volume,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          LIBFSNTFS_OPEN_READ,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_volume_get_file_entry_by_index(
+	          volume,
+	          5,
+	          &file_entry,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Attribute 2 is the $INDEX_ROOT attribute
+	 */
+	result = libfsntfs_file_entry_get_attribute_by_index(
+	          file_entry,
+	          2,
+	          &attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = info_handle_initialize(
+	          &info_handle,
+	          0,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	notify_stream = tmpfile();
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "notify_stream",
+	 notify_stream );
+
+	info_handle->notify_stream = notify_stream;
+
+	for( function_index = 0;
+	     function_index < 8;
+	     function_index++ )
+	{
+		result = print_functions[ function_index ](
+		          info_handle,
+		          attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	fclose(
+	 notify_stream );
+
+	notify_stream = NULL;
+
+	result = libfsntfs_attribute_free(
+	          &attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_file_entry_free(
+	          &file_entry,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_volume_free(
+	          &volume,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	memory_free(
+	 volume_data );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( info_handle != NULL )
+	{
+		info_handle_free(
+		 &info_handle,
+		 NULL );
+	}
+	if( notify_stream != NULL )
+	{
+		fclose(
+		 notify_stream );
+	}
+	if( attribute != NULL )
+	{
+		libfsntfs_attribute_free(
+		 &attribute,
+		 NULL );
+	}
+	if( file_entry != NULL )
+	{
+		libfsntfs_file_entry_free(
+		 &file_entry,
+		 NULL );
+	}
+	if( volume != NULL )
+	{
+		libfsntfs_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( volume_data != NULL )
+	{
+		memory_free(
+		 volume_data );
+	}
+	return( 0 );
+}
+
+const char *info_handle_get_attribute_type_description(
+             uint32_t attribute_type );
+
+/* Tests the info_handle functions with attribute types, MFT entry and USN record values
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_tools_info_handle_print_values(
+     void )
+{
+	uint32_t attribute_types[ 18 ] = {
+		0x00000000UL,
+		0x00000010UL,
+		0x00000020UL,
+		0x00000030UL,
+		0x00000040UL,
+		0x00000050UL,
+		0x00000060UL,
+		0x00000070UL,
+		0x00000080UL,
+		0x00000090UL,
+		0x000000a0UL,
+		0x000000b0UL,
+		0x000000c0UL,
+		0x000000d0UL,
+		0x000000e0UL,
+		0x000000f0UL,
+		0x00000100UL,
+		0x00001000UL };
+
+	const char *descriptions[ 18 ] = {
+		"Unused",
+		"$STANDARD_INFORMATION",
+		"$ATTRIBUTE_LIST",
+		"$FILE_NAME",
+		"$OBJECT_ID",
+		"$SECURITY_DESCRIPTOR",
+		"$VOLUME_NAME",
+		"$VOLUME_INFORMATION",
+		"$DATA",
+		"$INDEX_ROOT",
+		"$INDEX_ALLOCATION",
+		"$BITMAP",
+		"$REPARSE_POINT",
+		"$EA_INFORMATION",
+		"$EA",
+		"$PROPERTY_SET",
+		"$LOGGED_UTILITY_STREAM",
+		"Unknown" };
+
+	char output[ 65536 ];
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	info_handle_t *info_handle       = NULL;
+	FILE *bodyfile_stream            = NULL;
+	char *search_result              = NULL;
+	FILE *notify_stream              = NULL;
+	uint8_t *volume_data             = NULL;
+	size_t read_count                = 0;
+	int result                       = 0;
+	int type_index                   = 0;
+
+	for( type_index = 0;
+	     type_index < 18;
+	     type_index++ )
+	{
+		result = narrow_string_compare(
+		          info_handle_get_attribute_type_description(
+		           attribute_types[ type_index ] ),
+		          descriptions[ type_index ],
+		          narrow_string_length( descriptions[ type_index ] ) + 1 );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+	}
+	volume_data = (uint8_t *) memory_allocate(
+	                           32768 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "volume_data",
+	 volume_data );
+
+	result = fsntfs_test_build_synthetic_ntfs_volume(
+	          volume_data,
+	          32768 );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Clear the parent file reference and creation time of the $FILE_NAME attribute of MFT entry 11
+	 */
+	if( memory_set(
+	     &( volume_data[ 4096 + ( 11 * 1024 ) + 176 ] ),
+	     0,
+	     16 ) == NULL )
+	{
+		goto on_error;
+	}
+
+	result = fsntfs_test_open_file_io_handle(
+	          &file_io_handle,
+	          volume_data,
+	          32768,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = info_handle_initialize(
+	          &info_handle,
+	          1,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = info_handle_set_bodyfile(
+	          info_handle,
+	          NULL,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = info_handle_filetime_value_fprint(
+	          info_handle,
+	          NULL,
+	          0,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	notify_stream   = tmpfile();
+	bodyfile_stream = tmpfile();
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "notify_stream",
+	 notify_stream );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "bodyfile_stream",
+	 bodyfile_stream );
+
+	info_handle->notify_stream = notify_stream;
+
+	result = libfsntfs_volume_initialize(
+	          &( info_handle->input_volume ),
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_volume_open_file_io_handle(
+	          info_handle->input_volume,
+	          file_io_handle,
+	          LIBFSNTFS_OPEN_READ,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = info_handle_mft_entry_fprint(
+	          info_handle,
+	          11,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* MFT entry 2 is not used
+	 */
+	result = info_handle_mft_entry_fprint(
+	          info_handle,
+	          2,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	info_handle->bodyfile_stream = bodyfile_stream;
+
+	result = info_handle_file_system_hierarchy_fprint(
+	          info_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = info_handle_mft_entries_fprint(
+	          info_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* The bodyfile contains the target of the symbolic link
+	 */
+	rewind(
+	 bodyfile_stream );
+
+	read_count = fread(
+	              output,
+	              1,
+	              65535,
+	              bodyfile_stream );
+
+	output[ read_count ] = 0;
+
+	search_result = narrow_string_search_string(
+	                 output,
+	                 "target.txt",
+	                 read_count );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "search_result",
+	 search_result );
+
+	/* A USN record with a size that exceeds the data
+	 */
+	info_handle->bodyfile_stream = NULL;
+	volume_data[ 20481 ]         = 0x20;
+
+	result = info_handle_usn_change_journal_fprint(
+	          info_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	fclose(
+	 bodyfile_stream );
+
+	fclose(
+	 notify_stream );
+
+	memory_free(
+	 volume_data );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( info_handle != NULL )
+	{
+		info_handle->bodyfile_stream = NULL;
+
+		info_handle_free(
+		 &info_handle,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( bodyfile_stream != NULL )
+	{
+		fclose(
+		 bodyfile_stream );
+	}
+	if( notify_stream != NULL )
+	{
+		fclose(
+		 notify_stream );
+	}
+	if( volume_data != NULL )
+	{
+		memory_free(
+		 volume_data );
+	}
+	return( 0 );
+}
+
+#endif /* !defined( WINAPI ) */
+
+#if !defined( HAVE_WIDE_SYSTEM_CHARACTER )
+
+/* Writes the synthetic volume with additional features to a file, used by the tools tests
+ * The type is "volume" or "mft", of which the latter writes the $MFT only
+ * A damaged offset larger than 0 changes the byte at that offset
+ * Returns 1 if successful or -1 on error
+ */
+static int fsntfs_test_tools_info_handle_write_volume_file(
+            const char *filename,
+            const char *type,
+            size_t damaged_offset )
+{
+	FILE *file_stream    = NULL;
+	uint8_t *volume_data = NULL;
+	size_t data_offset   = 0;
+	size_t data_size     = FSNTFS_TEST_FEATURE_VOLUME_SIZE;
+	int result           = -1;
+
+	if( narrow_string_compare(
+	     type,
+	     "mft",
+	     4 ) == 0 )
+	{
+		data_offset = FSNTFS_TEST_FEATURE_VOLUME_MFT_OFFSET;
+		data_size   = FSNTFS_TEST_FEATURE_VOLUME_MFT_SIZE;
+	}
+	volume_data = (uint8_t *) memory_allocate(
+	                           FSNTFS_TEST_FEATURE_VOLUME_SIZE );
+
+	if( volume_data == NULL )
+	{
+		return( -1 );
+	}
+	if( ( damaged_offset < FSNTFS_TEST_FEATURE_VOLUME_SIZE )
+	 && ( fsntfs_test_build_synthetic_ntfs_volume_with_features(
+	       volume_data,
+	       FSNTFS_TEST_FEATURE_VOLUME_SIZE ) == 1 ) )
+	{
+		if( damaged_offset > 0 )
+		{
+			volume_data[ damaged_offset ] ^= 0x01;
+		}
+		file_stream = file_stream_open(
+		               filename,
+		               FILE_STREAM_BINARY_OPEN_WRITE );
+
+		if( file_stream != NULL )
+		{
+			if( file_stream_write(
+			     file_stream,
+			     &( volume_data[ data_offset ] ),
+			     data_size ) == data_size )
+			{
+				result = 1;
+			}
+			if( file_stream_close(
+			     file_stream ) != 0 )
+			{
+				result = -1;
+			}
+		}
+	}
+	memory_free(
+	 volume_data );
+
+	return( result );
+}
+
+#endif /* !defined( HAVE_WIDE_SYSTEM_CHARACTER ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -3470,12 +4554,32 @@ int wmain(
      wchar_t * const argv[] FSNTFS_TEST_ATTRIBUTE_UNUSED )
 #else
 int main(
-     int argc FSNTFS_TEST_ATTRIBUTE_UNUSED,
-     char * const argv[] FSNTFS_TEST_ATTRIBUTE_UNUSED )
+     int argc,
+     char * const argv[] )
 #endif
 {
+#if !defined( HAVE_WIDE_SYSTEM_CHARACTER )
+	/* Usage: -w filename [volume|mft] [damaged_offset]
+	 */
+	if( ( argc >= 3 )
+	 && ( narrow_string_compare(
+	       argv[ 1 ],
+	       "-w",
+	       3 ) == 0 ) )
+	{
+		if( fsntfs_test_tools_info_handle_write_volume_file(
+		     argv[ 2 ],
+		     ( argc > 3 ) ? argv[ 3 ] : "volume",
+		     ( argc > 4 ) ? (size_t) atol( argv[ 4 ] ) : 0 ) != 1 )
+		{
+			return( EXIT_FAILURE );
+		}
+		return( EXIT_SUCCESS );
+	}
+#else
 	FSNTFS_TEST_UNREFERENCED_PARAMETER( argc )
 	FSNTFS_TEST_UNREFERENCED_PARAMETER( argv )
+#endif
 
 	FSNTFS_TEST_RUN(
 	 "fsntfstools_system_string_copy_decimal_to_integer_64_bit",
@@ -3492,6 +4596,22 @@ int main(
 	FSNTFS_TEST_RUN(
 	 "info_handle_helper_fprint",
 	 fsntfs_test_tools_info_handle_helper_fprint );
+
+#if !defined( WINAPI )
+
+	FSNTFS_TEST_RUN(
+	 "info_handle_fault_injection",
+	 fsntfs_test_tools_info_handle_fault_injection );
+
+	FSNTFS_TEST_RUN(
+	 "info_handle_attribute_fprint_type_mismatch",
+	 fsntfs_test_tools_info_handle_attribute_fprint_type_mismatch );
+
+	FSNTFS_TEST_RUN(
+	 "info_handle_print_values",
+	 fsntfs_test_tools_info_handle_print_values );
+
+#endif /* !defined( WINAPI ) */
 
 #if defined( HAVE_MKSTEMP ) && defined( HAVE_UNLINK ) && !defined( HAVE_WIDE_SYSTEM_CHARACTER )
 

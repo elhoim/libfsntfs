@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -48,6 +49,7 @@
 #include "../libfsntfs/libfsntfs_file_name_values.h"
 #include "../libfsntfs/libfsntfs_file_system.h"
 #include "../libfsntfs/libfsntfs_io_handle.h"
+#include "../libfsntfs/libfsntfs_mft_entry.h"
 
 /* Define to make fsntfs_test_file generate verbose output
 #define FSNTFS_TEST_FILE_ENTRY_VERBOSE
@@ -1090,6 +1092,17 @@ uint8_t fsntfs_test_file_entry_data2[ 74 ] = {
 
 #if defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT )
 
+#if !defined( LIBFSNTFS_HAVE_BFIO )
+
+LIBFSNTFS_EXTERN \
+int libfsntfs_volume_open_file_io_handle(
+     libfsntfs_volume_t *volume,
+     libbfio_handle_t *file_io_handle,
+     int access_flags,
+     libfsntfs_error_t **error );
+
+#endif /* !defined( LIBFSNTFS_HAVE_BFIO ) */
+
 /* Tests the libfsntfs_file_entry_initialize function
  * Returns 1 if successful or 0 if not
  */
@@ -1978,6 +1991,1024 @@ on_error:
 
 /* TODO: add tests for libfsntfs_internal_file_entry_get_standard_information_attribute
  */
+
+/* Tests the file entry functions with invalid arguments and internal values
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_file_entry_invalid_internal_values(
+     void )
+{
+	int (*get_time_functions[ 4 ])( libfsntfs_file_entry_t *, uint64_t *, libfsntfs_error_t ** ) = {
+		&libfsntfs_file_entry_get_creation_time,
+		&libfsntfs_file_entry_get_modification_time,
+		&libfsntfs_file_entry_get_access_time,
+		&libfsntfs_file_entry_get_entry_modification_time };
+
+	uint8_t data[ 128 ];
+	uint16_t utf16_data[ 64 ];
+	uint16_t utf16_name[ 6 ] = { 'e', 'x', 't', 'r', 'a', 0 };
+
+	libfsntfs_internal_file_entry_t *internal_file_entry           = NULL;
+	libbfio_handle_t *file_io_handle                               = NULL;
+	libcerror_error_t *error                                       = NULL;
+	libfsntfs_volume_t *volume                                     = NULL;
+	uint8_t *volume_data                                           = NULL;
+	libfsntfs_attribute_t *internal_attribute                      = NULL;
+	libfsntfs_data_stream_t *data_stream                           = NULL;
+	libfsntfs_file_entry_t *file_entry                             = NULL;
+	libfsntfs_file_entry_t *sub_file_entry                         = NULL;
+	libfsntfs_internal_attribute_t *standard_information_attribute = NULL;
+	libfsntfs_mft_attribute_t *data_attribute                      = NULL;
+	libfsntfs_mft_entry_t *mft_entry                               = NULL;
+	libfsntfs_path_hint_t *path_hint                               = NULL;
+	intptr_t *value                                                = NULL;
+	size_t size                                                    = 0;
+	off64_t offset                                                 = 0;
+	uint64_t value_64bit                                           = 0;
+	uint32_t value_32bit                                           = 0;
+	int function_index                                             = 0;
+	int result                                                     = 0;
+	int attribute_index                                            = 0;
+
+	volume_data = (uint8_t *) memory_allocate(
+	                           FSNTFS_TEST_FEATURE_VOLUME_SIZE );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "volume_data",
+	 volume_data );
+
+	result = fsntfs_test_build_synthetic_ntfs_volume_with_features(
+	          volume_data,
+	          FSNTFS_TEST_FEATURE_VOLUME_SIZE );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	fsntfs_test_synthetic_ntfs_volume_use_regular_data(
+	 volume_data );
+
+	result = fsntfs_test_open_file_io_handle(
+	          &file_io_handle,
+	          volume_data,
+	          FSNTFS_TEST_FEATURE_VOLUME_SIZE,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_volume_initialize(
+	          &volume,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_volume_open_file_io_handle(
+	          volume,
+	          file_io_handle,
+	          LIBFSNTFS_OPEN_READ,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_volume_get_file_entry_by_index(
+	          volume,
+	          4,
+	          &file_entry,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_file_entry = (libfsntfs_internal_file_entry_t *) file_entry;
+
+	mft_entry = internal_file_entry->mft_entry;
+
+	result = libfsntfs_internal_file_entry_get_attribute_by_index(
+	          NULL,
+	          mft_entry,
+	          0,
+	          &internal_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_internal_file_entry_get_attribute_by_index(
+	          internal_file_entry,
+	          mft_entry,
+	          0,
+	          NULL,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_internal_file_entry_get_reparse_point_attribute(
+	          NULL,
+	          mft_entry,
+	          &internal_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_internal_file_entry_get_reparse_point_attribute(
+	          internal_file_entry,
+	          mft_entry,
+	          NULL,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_internal_file_entry_get_security_descriptor_attribute(
+	          NULL,
+	          &internal_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_internal_file_entry_get_security_descriptor_attribute(
+	          internal_file_entry,
+	          NULL,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	internal_file_entry->mft_entry = NULL;
+
+	result = libfsntfs_internal_file_entry_get_security_descriptor_attribute(
+	          internal_file_entry,
+	          &internal_attribute,
+	          &error );
+
+	internal_file_entry->mft_entry = mft_entry;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_internal_file_entry_get_standard_information_attribute(
+	          NULL,
+	          &internal_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_internal_file_entry_get_standard_information_attribute(
+	          internal_file_entry,
+	          NULL,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	internal_file_entry->mft_entry = NULL;
+
+	result = libfsntfs_internal_file_entry_get_standard_information_attribute(
+	          internal_file_entry,
+	          &internal_attribute,
+	          &error );
+
+	internal_file_entry->mft_entry = mft_entry;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_internal_file_entry_get_path_hint(
+	          NULL,
+	          1,
+	          &path_hint,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_internal_file_entry_get_path_hint(
+	          internal_file_entry,
+	          1,
+	          NULL,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	internal_file_entry->mft_entry = NULL;
+
+	result = libfsntfs_file_entry_is_corrupted(
+	          file_entry,
+	          &error );
+
+	internal_file_entry->mft_entry = mft_entry;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	internal_file_entry->mft_entry = NULL;
+
+	result = libfsntfs_file_entry_get_file_reference(
+	          file_entry,
+	          &value_64bit,
+	          &error );
+
+	internal_file_entry->mft_entry = mft_entry;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	for( function_index = 0;
+	     function_index < 4;
+	     function_index++ )
+	{
+		attribute_index = mft_entry->standard_information_attribute_index;
+		mft_entry->standard_information_attribute_index = 100;
+
+		result = get_time_functions[ function_index ](
+		          file_entry,
+		          &value_64bit,
+		          &error );
+
+		mft_entry->standard_information_attribute_index = attribute_index;
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	attribute_index = mft_entry->standard_information_attribute_index;
+	mft_entry->standard_information_attribute_index = 100;
+
+	result = libfsntfs_file_entry_get_file_attribute_flags(
+	          file_entry,
+	          &value_32bit,
+	          &error );
+
+	mft_entry->standard_information_attribute_index = attribute_index;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	attribute_index = mft_entry->security_descriptor_attribute_index;
+	mft_entry->security_descriptor_attribute_index = 100;
+
+	result = libfsntfs_file_entry_get_security_descriptor_size(
+	          file_entry,
+	          &size,
+	          &error );
+
+	mft_entry->security_descriptor_attribute_index = attribute_index;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	attribute_index = mft_entry->security_descriptor_attribute_index;
+	mft_entry->security_descriptor_attribute_index = 100;
+
+	result = libfsntfs_file_entry_get_security_descriptor(
+	          file_entry,
+	          data,
+	          128,
+	          &error );
+
+	mft_entry->security_descriptor_attribute_index = attribute_index;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_file_entry_free(
+	          &file_entry,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_volume_get_file_entry_by_index(
+	          volume,
+	          3,
+	          &file_entry,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_file_entry = (libfsntfs_internal_file_entry_t *) file_entry;
+
+	result = libfsntfs_file_entry_get_creation_time(
+	          file_entry,
+	          &value_64bit,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	standard_information_attribute = (libfsntfs_internal_attribute_t *) internal_file_entry->standard_information_attribute;
+	value = standard_information_attribute->value;
+	standard_information_attribute->value = NULL;
+
+	result = libfsntfs_file_entry_get_security_descriptor_size(
+	          file_entry,
+	          &size,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_file_entry_get_security_descriptor(
+	          file_entry,
+	          data,
+	          128,
+	          &error );
+
+	standard_information_attribute->value = value;
+
+	value = NULL;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_file_entry_free(
+	          &file_entry,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_volume_get_file_entry_by_index(
+	          volume,
+	          3,
+	          &file_entry,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_file_entry = (libfsntfs_internal_file_entry_t *) file_entry;
+
+	mft_entry = internal_file_entry->mft_entry;
+
+	attribute_index = mft_entry->standard_information_attribute_index;
+	mft_entry->standard_information_attribute_index = 100;
+
+	result = libfsntfs_file_entry_get_security_descriptor(
+	          file_entry,
+	          data,
+	          128,
+	          &error );
+
+	mft_entry->standard_information_attribute_index = attribute_index;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	attribute_index = mft_entry->standard_information_attribute_index;
+	mft_entry->standard_information_attribute_index = -1;
+
+	result = libfsntfs_file_entry_get_security_descriptor(
+	          file_entry,
+	          data,
+	          128,
+	          &error );
+
+	mft_entry->standard_information_attribute_index = attribute_index;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	data_stream = (libfsntfs_data_stream_t *) 0x12345678UL;
+
+	result = libfsntfs_file_entry_get_alternate_data_stream_by_index(
+	          file_entry,
+	          0,
+	          &data_stream,
+	          &error );
+
+	data_stream = NULL;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	data_stream = (libfsntfs_data_stream_t *) 0x12345678UL;
+
+	result = libfsntfs_file_entry_get_alternate_data_stream_by_utf8_name(
+	          file_entry,
+	          (uint8_t *) "extra",
+	          5,
+	          &data_stream,
+	          &error );
+
+	data_stream = NULL;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	data_stream = (libfsntfs_data_stream_t *) 0x12345678UL;
+
+	result = libfsntfs_file_entry_get_alternate_data_stream_by_utf16_name(
+	          file_entry,
+	          utf16_name,
+	          5,
+	          &data_stream,
+	          &error );
+
+	data_stream = NULL;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	sub_file_entry = (libfsntfs_file_entry_t *) 0x12345678UL;
+
+	result = libfsntfs_file_entry_get_sub_file_entry_by_index(
+	          file_entry,
+	          0,
+	          &sub_file_entry,
+	          &error );
+
+	sub_file_entry = NULL;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	sub_file_entry = (libfsntfs_file_entry_t *) 0x12345678UL;
+
+	result = libfsntfs_file_entry_get_sub_file_entry_by_utf8_name(
+	          file_entry,
+	          (uint8_t *) "sub",
+	          3,
+	          &sub_file_entry,
+	          &error );
+
+	sub_file_entry = NULL;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	sub_file_entry = (libfsntfs_file_entry_t *) 0x12345678UL;
+
+	result = libfsntfs_file_entry_get_sub_file_entry_by_utf16_name(
+	          file_entry,
+	          utf16_name,
+	          3,
+	          &sub_file_entry,
+	          &error );
+
+	sub_file_entry = NULL;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_file_entry_free(
+	          &file_entry,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_volume_get_file_entry_by_index(
+	          volume,
+	          11,
+	          &file_entry,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_file_entry = (libfsntfs_internal_file_entry_t *) file_entry;
+
+	mft_entry = internal_file_entry->mft_entry;
+
+	attribute_index = mft_entry->reparse_point_attribute_index;
+	mft_entry->reparse_point_attribute_index = 100;
+
+	result = libfsntfs_file_entry_get_utf8_symbolic_link_target_size(
+	          file_entry,
+	          &size,
+	          &error );
+
+	mft_entry->reparse_point_attribute_index = attribute_index;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	attribute_index = mft_entry->reparse_point_attribute_index;
+	mft_entry->reparse_point_attribute_index = 100;
+
+	result = libfsntfs_file_entry_get_utf8_symbolic_link_target(
+	          file_entry,
+	          data,
+	          64,
+	          &error );
+
+	mft_entry->reparse_point_attribute_index = attribute_index;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	attribute_index = mft_entry->reparse_point_attribute_index;
+	mft_entry->reparse_point_attribute_index = 100;
+
+	result = libfsntfs_file_entry_get_utf16_symbolic_link_target_size(
+	          file_entry,
+	          &size,
+	          &error );
+
+	mft_entry->reparse_point_attribute_index = attribute_index;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	attribute_index = mft_entry->reparse_point_attribute_index;
+	mft_entry->reparse_point_attribute_index = 100;
+
+	result = libfsntfs_file_entry_get_utf16_symbolic_link_target(
+	          file_entry,
+	          utf16_data,
+	          64,
+	          &error );
+
+	mft_entry->reparse_point_attribute_index = attribute_index;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_file_entry_free(
+	          &file_entry,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_volume_get_file_entry_by_index(
+	          volume,
+	          3,
+	          &file_entry,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	internal_file_entry = (libfsntfs_internal_file_entry_t *) file_entry;
+
+	data_attribute = internal_file_entry->data_attribute;
+	internal_file_entry->data_attribute = NULL;
+
+	result = (int) libfsntfs_file_entry_read_buffer(
+	          file_entry,
+	          data,
+	          16,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = (int) libfsntfs_file_entry_read_buffer_at_offset(
+	          file_entry,
+	          data,
+	          16,
+	          0,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = (int) libfsntfs_file_entry_seek_offset(
+	          file_entry,
+	          0,
+	          SEEK_SET,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_file_entry_get_offset(
+	          file_entry,
+	          &offset,
+	          &error );
+
+	internal_file_entry->data_attribute = data_attribute;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_file_entry_free(
+	          &file_entry,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_volume_free(
+	          &volume,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	memory_free(
+	 volume_data );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_entry != NULL )
+	{
+		/* Restore the value, so that it is freed
+		 */
+		if( value != NULL )
+		{
+			standard_information_attribute->value = value;
+		}
+		libfsntfs_file_entry_free(
+		 &file_entry,
+		 NULL );
+	}
+	if( volume != NULL )
+	{
+		libfsntfs_volume_free(
+		 &volume,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( volume_data != NULL )
+	{
+		memory_free(
+		 volume_data );
+	}
+	return( 0 );
+}
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 
@@ -8879,6 +9910,10 @@ int main(
 	 error );
 
 #endif /* !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 ) */
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_internal_file_entry_get_attribute_by_index",
+	 fsntfs_test_file_entry_invalid_internal_values );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 

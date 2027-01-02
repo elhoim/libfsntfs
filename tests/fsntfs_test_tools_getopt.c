@@ -508,6 +508,114 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the fsntfstools_getopt functions with values that do not fit
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_tools_getopt_values_out_of_bounds(
+     void )
+{
+	system_character_t options_string[ 16 ];
+
+	FILE *file_stream = NULL;
+	long file_offset  = 0;
+	int result        = 0;
+
+	/* The options string "o:h" does not fit with its end of string character
+	 */
+	result = fsntfstools_getopt_get_options_string(
+	          fsntfs_test_tools_getopt_options,
+	          4,
+	          options_string,
+	          3 );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	result = fsntfstools_getopt_get_options_string(
+	          fsntfs_test_tools_getopt_options,
+	          4,
+	          options_string,
+	          4 );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Nothing is printed for an unsupported maximum line length or start line index
+	 */
+	file_stream = file_stream_open(
+	               _SYSTEM_STRING( "fsntfs_test_tools_getopt.log" ),
+	               FILE_STREAM_OPEN_WRITE );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "file_stream",
+	 file_stream );
+
+	fsntfstools_getopt_wrapped_fprint(
+	 file_stream,
+	 0,
+	 0,
+	 "",
+	 "The quick brown fox",
+	 19 );
+
+	fsntfstools_getopt_wrapped_fprint(
+	 file_stream,
+	 20,
+	 -1,
+	 "",
+	 "The quick brown fox",
+	 19 );
+
+	fsntfstools_getopt_wrapped_fprint(
+	 file_stream,
+	 20,
+	 20,
+	 "",
+	 "The quick brown fox",
+	 19 );
+
+	file_offset = ftell(
+	               file_stream );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "file_offset",
+	 (int) file_offset,
+	 0 );
+
+	result = file_stream_close(
+	          file_stream );
+
+	file_stream = NULL;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+#if defined( HAVE_UNLINK )
+	unlink(
+	 "fsntfs_test_tools_getopt.log" );
+#endif
+
+	return( 1 );
+
+on_error:
+	if( file_stream != NULL )
+	{
+		file_stream_close(
+		 file_stream );
+	}
+#if defined( HAVE_UNLINK )
+	unlink(
+	 "fsntfs_test_tools_getopt.log" );
+#endif
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -534,6 +642,10 @@ int main(
 	FSNTFS_TEST_RUN(
 	 "fsntfstools_getopt_usage_fprint",
 	 fsntfs_test_tools_getopt_usage_fprint );
+
+	FSNTFS_TEST_RUN(
+	 "fsntfstools_getopt_values_out_of_bounds",
+	 fsntfs_test_tools_getopt_values_out_of_bounds );
 
 	return( EXIT_SUCCESS );
 

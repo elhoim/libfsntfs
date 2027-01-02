@@ -1175,6 +1175,361 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the compressed data handle functions with different compression methods and chunk offsets
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_compressed_data_handle_chunk_offsets(
+     void )
+{
+	size_t expected_compression_unit_sizes[ 4 ] = { 4096, 32768, 8192, 16384 };
+
+	uint8_t segment_data[ 4096 ];
+	uint8_t data[ 8196 ] = { 0 };
+
+	libcerror_error_t *error                        = NULL;
+	libfdata_stream_t *data_stream                  = NULL;
+	libfsntfs_compressed_data_handle_t *data_handle = NULL;
+	size_t data_index                               = 0;
+	uint32_t compression_method                     = 0;
+	int result                                      = 0;
+
+	for( data_index = 4;
+	     data_index < 4100;
+	     data_index++ )
+	{
+		data[ data_index ] = (uint8_t) 'A';
+	}
+	/* The end offset of the first chunk
+	 */
+	data[ 1 ] = 16;
+
+	for( compression_method = 0;
+	     compression_method < 4;
+	     compression_method++ )
+	{
+		result = libfsntfs_cluster_block_stream_initialize_from_data(
+		          &data_stream,
+		          data,
+		          8196,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_compressed_data_handle_initialize(
+		          &data_handle,
+		          data_stream,
+		          compression_method,
+		          8192,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		/* The data handle takes over management of the stream
+		 */
+		data_stream = NULL;
+
+		FSNTFS_TEST_ASSERT_EQUAL_SIZE(
+		 "compression_unit_size",
+		 data_handle->compression_unit_size,
+		 expected_compression_unit_sizes[ compression_method ] );
+
+		result = libfsntfs_compressed_data_handle_free(
+		          &data_handle,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		FSNTFS_TEST_ASSERT_IS_NULL(
+		 "error",
+		 error );
+	}
+	result = libfsntfs_cluster_block_stream_initialize_from_data(
+	          &data_stream,
+	          data,
+	          8196,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_compressed_data_handle_initialize(
+	          &data_handle,
+	          data_stream,
+	          0,
+	          (size64_t) INT64_MAX,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* The data handle takes over management of the stream
+	 */
+	data_stream = NULL;
+
+	result = libfsntfs_compressed_data_handle_get_compressed_block_offsets(
+	          data_handle,
+	          NULL,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_compressed_data_handle_free(
+	          &data_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsntfs_cluster_block_stream_initialize_from_data(
+	          &data_stream,
+	          data,
+	          8196,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_compressed_data_handle_initialize(
+	          &data_handle,
+	          data_stream,
+	          0,
+	          8192,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* The data handle takes over management of the stream
+	 */
+	data_stream = NULL;
+
+	result = libfsntfs_compressed_data_handle_get_compressed_block_offsets(
+	          data_handle,
+	          NULL,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsntfs_compressed_data_handle_get_compressed_block_offsets(
+	          data_handle,
+	          NULL,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = (int) libfsntfs_compressed_data_handle_read_segment_data(
+	          data_handle,
+	          NULL,
+	          0,
+	          0,
+	          segment_data,
+	          4096,
+	          0,
+	          0,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 4096 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_UINT8(
+	 "segment_data[ 0 ]",
+	 segment_data[ 0 ],
+	 (uint8_t) 'A' );
+
+	data_handle->current_offset = 8192;
+
+	result = (int) libfsntfs_compressed_data_handle_read_segment_data(
+	          data_handle,
+	          NULL,
+	          0,
+	          0,
+	          segment_data,
+	          4096,
+	          0,
+	          0,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	data_handle->current_offset              = 4096;
+	data_handle->number_of_compressed_blocks = 1;
+
+	result = (int) libfsntfs_compressed_data_handle_read_segment_data(
+	          data_handle,
+	          NULL,
+	          0,
+	          0,
+	          segment_data,
+	          4096,
+	          0,
+	          0,
+	          &error );
+
+	data_handle->number_of_compressed_blocks = 2;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	data_handle->compressed_block_offsets[ 2 ] += 1;
+
+	result = (int) libfsntfs_compressed_data_handle_read_segment_data(
+	          data_handle,
+	          NULL,
+	          0,
+	          0,
+	          segment_data,
+	          4096,
+	          0,
+	          0,
+	          &error );
+
+	data_handle->compressed_block_offsets[ 2 ] -= 1;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	data_handle->compressed_block_offsets[ 2 ] -= 4000;
+
+	result = (int) libfsntfs_compressed_data_handle_read_segment_data(
+	          data_handle,
+	          NULL,
+	          0,
+	          0,
+	          segment_data,
+	          4096,
+	          0,
+	          0,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_compressed_data_handle_free(
+	          &data_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( data_handle != NULL )
+	{
+		libfsntfs_compressed_data_handle_free(
+		 &data_handle,
+		 NULL );
+	}
+	if( data_stream != NULL )
+	{
+		libfdata_stream_free(
+		 &data_stream,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 
 /* The main program
@@ -1221,6 +1576,10 @@ int main(
 	FSNTFS_TEST_RUN(
 	 "libfsntfs_compressed_data_handle_seek_segment_offset",
 	 fsntfs_test_compressed_data_handle_seek_segment_offset );
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_compressed_data_handle_get_compressed_block_offsets",
+	 fsntfs_test_compressed_data_handle_chunk_offsets );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 

@@ -2162,6 +2162,258 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libfsntfs_file_name_values_read_data function with invalid values
+ * The first test case is valid, the others have a smaller data size or 1 or 2 values changed
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_file_name_values_invalid_values(
+     void )
+{
+	struct
+	{
+		size_t data_size;
+		size_t value_offset[ 2 ];
+		int value_size[ 2 ];
+		uint64_t value[ 2 ];
+	}
+	test_cases[ 3 ] = {
+		{ 70, { 0, 0 }, { 0, 0 }, { 0x0, 0x0 } },
+		{ 68, { 0, 0 }, { 0, 0 }, { 0x0, 0x0 } },
+		{ 70, { 64, 0 }, { 1, 0 }, { 0x3, 0x0 } } };
+
+	uint8_t base_data[ 70 ] = {
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x02, 0x01, 0x61, 0x00, 0x62, 0x00 };
+
+	uint8_t data[ 70 ];
+
+	libcerror_error_t *error = NULL;
+	libfsntfs_file_name_values_t *file_name_values = NULL;
+	size_t byte_index        = 0;
+	int result               = 0;
+	int test_number          = 0;
+	int value_index          = 0;
+
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		for( byte_index = 0;
+		     byte_index < 70;
+		     byte_index++ )
+		{
+			data[ byte_index ] = base_data[ byte_index ];
+		}
+		for( value_index = 0;
+		     value_index < 2;
+		     value_index++ )
+		{
+			for( byte_index = 0;
+			     byte_index < (size_t) test_cases[ test_number ].value_size[ value_index ];
+			     byte_index++ )
+			{
+				data[ test_cases[ test_number ].value_offset[ value_index ] + byte_index ] = (uint8_t) ( test_cases[ test_number ].value[ value_index ] >> ( byte_index * 8 ) );
+			}
+		}
+		result = libfsntfs_file_name_values_initialize(
+		          &file_name_values,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_file_name_values_read_data(
+		          file_name_values,
+		          data,
+		          test_cases[ test_number ].data_size,
+		          &error );
+
+		if( test_number == 0 )
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			FSNTFS_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+		else
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		result = libfsntfs_file_name_values_free(
+		          &file_name_values,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_name_values != NULL )
+	{
+		libfsntfs_file_name_values_free(
+		 &file_name_values,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the libfsntfs_file_name_values_read_from_mft_attribute function with a $DATA attribute
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_file_name_values_read_from_mft_attribute_of_another_type(
+     void )
+{
+	uint8_t attribute_data[ 32 ] = {
+		0x80, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x01, 0x00,
+		0x04, 0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x00, 0x00, 0x00, 0x00 };
+
+	libcerror_error_t *error                       = NULL;
+	libfsntfs_io_handle_t *io_handle               = NULL;
+	libfsntfs_mft_attribute_t *mft_attribute       = NULL;
+	libfsntfs_file_name_values_t *file_name_values = NULL;
+	int result                                     = 0;
+
+	result = libfsntfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->cluster_block_size = 4096;
+
+	result = libfsntfs_mft_attribute_initialize(
+	          &mft_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_mft_attribute_read_data(
+	          mft_attribute,
+	          io_handle,
+	          attribute_data,
+	          32,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_file_name_values_initialize(
+	          &file_name_values,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_file_name_values_read_from_mft_attribute(
+	          file_name_values,
+	          mft_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_file_name_values_free(
+	          &file_name_values,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_mft_attribute_free(
+	          &mft_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_name_values != NULL )
+	{
+		libfsntfs_file_name_values_free(
+		 &file_name_values,
+		 NULL );
+	}
+	if( mft_attribute != NULL )
+	{
+		libfsntfs_mft_attribute_free(
+		 &mft_attribute,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsntfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 
 /* The main program
@@ -2322,6 +2574,14 @@ int main(
 	 error );
 
 #endif /* !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 ) */
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_file_name_values_read_data",
+	 fsntfs_test_file_name_values_invalid_values );
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_file_name_values_read_from_mft_attribute",
+	 fsntfs_test_file_name_values_read_from_mft_attribute_of_another_type );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 

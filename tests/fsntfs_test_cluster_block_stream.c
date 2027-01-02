@@ -1565,6 +1565,638 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libfsntfs_cluster_block_stream_initialize_from_data_runs function with invalid data runs values
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_cluster_block_stream_data_runs_validation(
+     void )
+{
+	uint8_t attribute_data[ 72 ] = {
+		0x80, 0x00, 0x00, 0x00, 0x48, 0x00, 0x00, 0x00, 0x01, 0x00, 0x40, 0x00, 0x00, 0x00, 0x02, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x11, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+	libcerror_error_t *error                        = NULL;
+	libfsntfs_io_handle_t *io_handle                = NULL;
+	libfsntfs_mft_attribute_t *mft_attribute        = NULL;
+	libfsntfs_mft_attribute_t *second_mft_attribute = NULL;
+	libfdata_stream_t *data_stream                  = NULL;
+	int result                                      = 0;
+	int test_number                                 = 0;
+
+	result = libfsntfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->bytes_per_sector   = 512;
+	io_handle->cluster_block_size = 4096;
+	io_handle->index_entry_size   = 4096;
+
+	/* Test case 0 is valid, the other test cases have an invalid value
+	 */
+	for( test_number = 0;
+	     test_number <= 6;
+	     test_number++ )
+	{
+		result = libfsntfs_mft_attribute_initialize(
+		          &mft_attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_mft_attribute_read_data(
+		          mft_attribute,
+		          io_handle,
+		          attribute_data,
+		          72,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_mft_attribute_initialize(
+		          &second_mft_attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_mft_attribute_read_data(
+		          second_mft_attribute,
+		          io_handle,
+		          attribute_data,
+		          72,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		switch( test_number )
+		{
+			case 1:
+				mft_attribute->data_first_vcn = (uint64_t) INT64_MAX;
+				break;
+
+			case 2:
+				mft_attribute->data_last_vcn = (uint64_t) INT64_MAX;
+				break;
+
+			case 3:
+				mft_attribute->data_first_vcn = 32;
+				mft_attribute->data_last_vcn  = 31;
+				break;
+
+			case 4:
+				mft_attribute->allocated_data_size += 4096;
+				break;
+
+			case 5:
+				second_mft_attribute->data_first_vcn = 64;
+				second_mft_attribute->data_last_vcn  = 64;
+				mft_attribute->next_attribute        = second_mft_attribute;
+				break;
+
+			case 6:
+				mft_attribute->valid_data_size = (uint64_t) INT64_MAX + 1;
+				break;
+
+			default:
+				break;
+		}
+		result = libfsntfs_cluster_block_stream_initialize_from_data_runs(
+		          &data_stream,
+		          io_handle,
+		          mft_attribute,
+		          4096,
+		          &error );
+
+		mft_attribute->next_attribute = NULL;
+
+		if( test_number == 0 )
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+			 "data_stream",
+			 data_stream );
+
+			FSNTFS_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+
+			result = libfdata_stream_free(
+			          &data_stream,
+			          &error );
+
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		else
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			FSNTFS_TEST_ASSERT_IS_NULL(
+			 "data_stream",
+			 data_stream );
+
+			FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		result = libfsntfs_mft_attribute_free(
+		          &second_mft_attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_mft_attribute_free(
+		          &mft_attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	result = libfsntfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( data_stream != NULL )
+	{
+		libfdata_stream_free(
+		          &data_stream,
+		          NULL );
+	}
+	if( second_mft_attribute != NULL )
+	{
+		libfsntfs_mft_attribute_free(
+		 &second_mft_attribute,
+		 NULL );
+	}
+	if( mft_attribute != NULL )
+	{
+		mft_attribute->next_attribute = NULL;
+
+		libfsntfs_mft_attribute_free(
+		 &mft_attribute,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsntfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the cluster block stream functions with different data size values
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_cluster_block_stream_valid_data_size(
+     void )
+{
+	uint8_t non_resident_data[ 72 ] = {
+		0x80, 0x00, 0x00, 0x00, 0x48, 0x00, 0x00, 0x00, 0x01, 0x00, 0x40, 0x00, 0x00, 0x00, 0x02, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x11, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+	uint8_t compressed_data[ 80 ] = {
+		0x80, 0x00, 0x00, 0x00, 0x50, 0x00, 0x00, 0x00, 0x01, 0x00, 0x48, 0x00, 0x01, 0x00, 0x02, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x48, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x11, 0x01, 0x01, 0x01, 0x0f, 0x00, 0x00, 0x00 };
+
+	libcerror_error_t *error                 = NULL;
+	libfdata_stream_t *data_stream           = NULL;
+	libfdata_stream_t *source_stream         = NULL;
+	libfsntfs_io_handle_t *io_handle         = NULL;
+	libfsntfs_mft_attribute_t *mft_attribute = NULL;
+	size64_t size                            = 0;
+	int result                               = 0;
+
+	result = libfsntfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->cluster_block_size = 4096;
+
+	result = libfsntfs_mft_attribute_initialize(
+	          &mft_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_mft_attribute_read_data(
+	          mft_attribute,
+	          io_handle,
+	          compressed_data,
+	          80,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	mft_attribute->valid_data_size = (uint64_t) INT64_MAX + 1;
+
+	result = libfsntfs_cluster_block_stream_initialize_from_compressed_data_runs(
+	          &data_stream,
+	          io_handle,
+	          mft_attribute,
+	          4096,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	mft_attribute->valid_data_size = 0;
+
+	result = libfsntfs_cluster_block_stream_initialize_from_compressed_data_runs(
+	          &data_stream,
+	          io_handle,
+	          mft_attribute,
+	          4096,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_stream_get_size(
+	          data_stream,
+	          &size,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_UINT64(
+	 "size",
+	 size,
+	 (uint64_t) 4096 );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_stream_free(
+	          &data_stream,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	mft_attribute->valid_data_size = 2048;
+
+	result = libfsntfs_cluster_block_stream_initialize_from_compressed_data_runs(
+	          &data_stream,
+	          io_handle,
+	          mft_attribute,
+	          4096,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_stream_get_size(
+	          data_stream,
+	          &size,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_UINT64(
+	 "size",
+	 size,
+	 (uint64_t) 4096 );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_stream_free(
+	          &data_stream,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsntfs_cluster_block_stream_initialize_from_data(
+	          &source_stream,
+	          non_resident_data,
+	          72,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	mft_attribute->data_size = (uint64_t) INT64_MAX + 1;
+
+	result = libfsntfs_cluster_block_stream_initialize_from_compressed_stream(
+	          &data_stream,
+	          source_stream,
+	          mft_attribute,
+	          LIBFSNTFS_COMPRESSION_METHOD_LZNT1,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	mft_attribute->data_size       = 4096;
+	mft_attribute->valid_data_size = (uint64_t) INT64_MAX + 1;
+
+	result = libfsntfs_cluster_block_stream_initialize_from_compressed_stream(
+	          &data_stream,
+	          source_stream,
+	          mft_attribute,
+	          0,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	mft_attribute->valid_data_size = 0;
+
+	result = libfsntfs_cluster_block_stream_initialize_from_compressed_stream(
+	          &data_stream,
+	          source_stream,
+	          mft_attribute,
+	          0,
+	          &error );
+
+	source_stream = NULL;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_stream_get_size(
+	          data_stream,
+	          &size,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_UINT64(
+	 "size",
+	 size,
+	 (uint64_t) 4096 );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_stream_free(
+	          &data_stream,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsntfs_cluster_block_stream_initialize_from_data(
+	          &source_stream,
+	          non_resident_data,
+	          72,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	mft_attribute->valid_data_size = 2048;
+
+	result = libfsntfs_cluster_block_stream_initialize_from_compressed_stream(
+	          &data_stream,
+	          source_stream,
+	          mft_attribute,
+	          0,
+	          &error );
+
+	source_stream = NULL;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_stream_get_size(
+	          data_stream,
+	          &size,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_UINT64(
+	 "size",
+	 size,
+	 (uint64_t) 4096 );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfdata_stream_free(
+	          &data_stream,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	result = libfsntfs_mft_attribute_free(
+	          &mft_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( data_stream != NULL )
+	{
+		libfdata_stream_free(
+		 &data_stream,
+		 NULL );
+	}
+	if( source_stream != NULL )
+	{
+		libfdata_stream_free(
+		 &source_stream,
+		 NULL );
+	}
+	if( mft_attribute != NULL )
+	{
+		libfsntfs_mft_attribute_free(
+		 &mft_attribute,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsntfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 
 /* The main program
@@ -1603,6 +2235,14 @@ int main(
 	FSNTFS_TEST_RUN(
 	 "libfsntfs_cluster_block_stream_initialize",
 	 fsntfs_test_cluster_block_stream_initialize );
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_cluster_block_stream_initialize_from_data_runs",
+	 fsntfs_test_cluster_block_stream_data_runs_validation );
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_cluster_block_stream_initialize_from_compressed_data_runs",
+	 fsntfs_test_cluster_block_stream_valid_data_size );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 

@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <memory.h>
+#include <system_string.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -1227,6 +1228,127 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the mount path string functions with invalid escaped values and an embedded end of string
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_tools_mount_path_string_invalid_values(
+     void )
+{
+	libcerror_error_t *error = NULL;
+	system_character_t *path = NULL;
+	size_t path_size         = 0;
+	int result               = 0;
+
+	result = mount_path_string_copy_to_file_entry_path(
+	          _SYSTEM_STRING( "a" ),
+	          1,
+	          &path,
+	          &path_size,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "path",
+	 path );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = mount_path_string_copy_to_file_entry_path(
+	          _SYSTEM_STRING( "/\\x41" ),
+	          5,
+	          &path,
+	          &path_size,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "path",
+	 path );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = mount_path_string_copy_to_file_entry_path(
+	          _SYSTEM_STRING( "/\\U00000041" ),
+	          11,
+	          &path,
+	          &path_size,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NULL(
+	 "path",
+	 path );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = mount_path_string_copy_from_file_entry_path(
+	          &path,
+	          &path_size,
+	          _SYSTEM_STRING( "a\0b" ),
+	          3,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "string",
+	 (int) system_string_compare(
+	        path,
+	        _SYSTEM_STRING( "a" ),
+	        2 ),
+	 0 );
+
+	memory_free(
+	 path );
+
+	path = NULL;
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( path != NULL )
+	{
+		memory_free(
+		 path );
+	}
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1241,6 +1363,10 @@ int main(
 {
 	FSNTFS_TEST_UNREFERENCED_PARAMETER( argc )
 	FSNTFS_TEST_UNREFERENCED_PARAMETER( argv )
+
+	FSNTFS_TEST_RUN(
+	 "mount_path_string_copy_to_file_entry_path",
+	 fsntfs_test_tools_mount_path_string_invalid_values );
 
 	FSNTFS_TEST_RUN(
 	 "mount_path_string_copy_hexadecimal_to_integer_32_bit",

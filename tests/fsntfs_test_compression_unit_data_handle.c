@@ -430,6 +430,414 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libfsntfs_compression_unit_data_handle_initialize function with invalid data runs values
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_compression_unit_data_handle_data_runs_validation(
+     void )
+{
+	uint8_t attribute_data[ 80 ] = {
+		0x80, 0x00, 0x00, 0x00, 0x50, 0x00, 0x00, 0x00, 0x01, 0x00, 0x48, 0x00, 0x01, 0x00, 0x02, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x48, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x11, 0x01, 0x01, 0x01, 0x0f, 0x00, 0x00, 0x00 };
+
+	libcerror_error_t *error                              = NULL;
+	libfsntfs_io_handle_t *io_handle                      = NULL;
+	libfsntfs_mft_attribute_t *mft_attribute              = NULL;
+	libfsntfs_mft_attribute_t *second_mft_attribute       = NULL;
+	libfsntfs_compression_unit_data_handle_t *data_handle = NULL;
+	int result                                            = 0;
+	int test_number                                       = 0;
+
+	result = libfsntfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->bytes_per_sector   = 512;
+	io_handle->cluster_block_size = 4096;
+	io_handle->index_entry_size   = 4096;
+
+	/* Test case 0 is valid, the other test cases have an invalid value
+	 */
+	for( test_number = 0;
+	     test_number <= 5;
+	     test_number++ )
+	{
+		result = libfsntfs_mft_attribute_initialize(
+		          &mft_attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_mft_attribute_read_data(
+		          mft_attribute,
+		          io_handle,
+		          attribute_data,
+		          80,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_mft_attribute_initialize(
+		          &second_mft_attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_mft_attribute_read_data(
+		          second_mft_attribute,
+		          io_handle,
+		          attribute_data,
+		          80,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		switch( test_number )
+		{
+			case 1:
+				mft_attribute->data_first_vcn = (uint64_t) INT64_MAX;
+				break;
+
+			case 2:
+				mft_attribute->data_last_vcn = (uint64_t) INT64_MAX;
+				break;
+
+			case 3:
+				mft_attribute->data_first_vcn = 32;
+				mft_attribute->data_last_vcn  = 31;
+				break;
+
+			case 4:
+				mft_attribute->allocated_data_size += 4096;
+				break;
+
+			case 5:
+				second_mft_attribute->data_first_vcn = 64;
+				second_mft_attribute->data_last_vcn  = 64;
+				mft_attribute->next_attribute        = second_mft_attribute;
+				break;
+
+			default:
+				break;
+		}
+		result = libfsntfs_compression_unit_data_handle_initialize(
+		          &data_handle,
+		          io_handle,
+		          mft_attribute,
+		          &error );
+
+		mft_attribute->next_attribute = NULL;
+
+		if( test_number == 0 )
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+			 "data_handle",
+			 data_handle );
+
+			FSNTFS_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+
+			result = libfsntfs_compression_unit_data_handle_free(
+			          &data_handle,
+			          &error );
+
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		else
+		{
+			FSNTFS_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			FSNTFS_TEST_ASSERT_IS_NULL(
+			 "data_handle",
+			 data_handle );
+
+			FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		result = libfsntfs_mft_attribute_free(
+		          &second_mft_attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libfsntfs_mft_attribute_free(
+		          &mft_attribute,
+		          &error );
+
+		FSNTFS_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	result = libfsntfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( data_handle != NULL )
+	{
+		libfsntfs_compression_unit_data_handle_free(
+		          &data_handle,
+		          NULL );
+	}
+	if( second_mft_attribute != NULL )
+	{
+		libfsntfs_mft_attribute_free(
+		 &second_mft_attribute,
+		 NULL );
+	}
+	if( mft_attribute != NULL )
+	{
+		mft_attribute->next_attribute = NULL;
+
+		libfsntfs_mft_attribute_free(
+		 &mft_attribute,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsntfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests creating a compression unit data handle from different attribute values
+ * Returns 1 if successful or 0 if not
+ */
+int fsntfs_test_compression_unit_data_handle_attribute_values(
+     void )
+{
+	uint8_t attribute_data[ 80 ] = {
+		0x80, 0x00, 0x00, 0x00, 0x50, 0x00, 0x00, 0x00, 0x01, 0x00, 0x48, 0x00, 0x01, 0x00, 0x02, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x48, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x11, 0x01, 0x01, 0x01, 0x0f, 0x00, 0x00, 0x00 };
+
+	libcerror_error_t *error                              = NULL;
+	libfsntfs_compression_unit_data_handle_t *data_handle = NULL;
+	libfsntfs_io_handle_t *io_handle                      = NULL;
+	libfsntfs_mft_attribute_t *mft_attribute              = NULL;
+	int result                                            = 0;
+
+	result = libfsntfs_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->cluster_block_size = 4096;
+
+	result = libfsntfs_mft_attribute_initialize(
+	          &mft_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_mft_attribute_read_data(
+	          mft_attribute,
+	          io_handle,
+	          attribute_data,
+	          80,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->cluster_block_size = 0;
+
+	result = libfsntfs_compression_unit_data_handle_initialize(
+	          &data_handle,
+	          io_handle,
+	          mft_attribute,
+	          &error );
+
+	io_handle->cluster_block_size = 4096;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	mft_attribute->data_flags = 0;
+
+	result = libfsntfs_compression_unit_data_handle_initialize(
+	          &data_handle,
+	          io_handle,
+	          mft_attribute,
+	          &error );
+
+	mft_attribute->data_flags = 1;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	mft_attribute->compression_unit_size = 0;
+
+	result = libfsntfs_compression_unit_data_handle_initialize(
+	          &data_handle,
+	          io_handle,
+	          mft_attribute,
+	          &error );
+
+	mft_attribute->compression_unit_size = 65536;
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	mft_attribute->compression_unit_size = 131072;
+
+	result = libfsntfs_compression_unit_data_handle_initialize(
+	          &data_handle,
+	          io_handle,
+	          mft_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	FSNTFS_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libfsntfs_mft_attribute_free(
+	          &mft_attribute,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libfsntfs_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	FSNTFS_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( data_handle != NULL )
+	{
+		libfsntfs_compression_unit_data_handle_free(
+		 &data_handle,
+		 NULL );
+	}
+	if( mft_attribute != NULL )
+	{
+		libfsntfs_mft_attribute_free(
+		 &mft_attribute,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libfsntfs_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 
 /* The main program
@@ -462,6 +870,14 @@ int main(
 
 	/* TODO add tests for libfsntfs_compression_unit_data_handle_get_descriptor_by_index
 	 */
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_compression_unit_data_handle_initialize",
+	 fsntfs_test_compression_unit_data_handle_data_runs_validation );
+
+	FSNTFS_TEST_RUN(
+	 "libfsntfs_compression_unit_data_handle_initialize",
+	 fsntfs_test_compression_unit_data_handle_attribute_values );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBFSNTFS_DLL_IMPORT ) */
 
